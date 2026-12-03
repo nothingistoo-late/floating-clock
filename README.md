@@ -28,11 +28,11 @@ App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (c�
 
 2. **🎯 Đếm Ngược Tan Làm (Target Time)**
    - Tự nhận diện thứ trong tuần: **T2 – T6** mặc định `17:45`, **Thứ 7** mặc định `16:00` (chỉnh được trong Bảng điều khiển).
-   - Tự bỏ qua Chủ nhật & ngày nghỉ lễ, đến giờ thì reo chuông chúc mừng tan làm.
+   - Chủ nhật & ngày nghỉ lễ hiện **🌴 NGHỈ** thay vì đếm ngược; ngày làm đến giờ thì reo chuông chúc mừng tan làm.
 
 3. **⏳ Đếm Ngược (Countdown Timer)**
    - Cài nhanh 1m / 3m / 5m / 10m / 15m / 25m / 30m / 1h hoặc nhập tuỳ ý.
-   - Dưới 10 giây đổi màu cảnh báo; hết giờ: chuông + viền nhấp nháy + hộp thoại (Tắt chuông / Lặp lại).
+   - 10 giây cuối số giờ nháy đỏ / vàng cảnh báo; hết giờ: chuông + viền nhấp nháy + hộp thoại (Tắt chuông / Lặp lại).
 
 4. **⏱️ Bấm Giờ (Stopwatch)**: chính xác 1/100 giây, ghi vòng Lap.
 
@@ -101,7 +101,7 @@ App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (c�
 
 17. **🎛️ Tuỳ biến giao diện**
     - **🔍 Mini Mode (`M`)**: thu gọn dạng capsule, chỉ hiện số giờ.
-    - **🌈 Màu động theo thời gian (`D`)**: màu số giờ đổi theo thời gian còn lại đến giờ tan làm — 🔴 ≥ 8 tiếng, 🟠 ≥ 5 tiếng, 🟡 ≥ 2 tiếng, 🟢 ≥ 1 tiếng, ⚪ < 1 tiếng.
+    - **🌈 Màu động theo thời gian (`D`)**: màu số giờ đổi theo thời gian còn lại đến giờ tan làm — 🔴 > 6 tiếng, 🟠 > 3 tiếng, 🟡 ≥ 2 tiếng, 🟢 ≥ 1 tiếng, ⚪ < 1 tiếng (Chủ nhật / ngày lễ dùng màu chữ cố định).
     - **🧲 Tự làm mờ khi rời chuột (`H`)**, **🖱️ Xuyên chuột (`F8`)**, khoá vị trí, đổi màu chữ, độ trong suốt, cỡ chữ, căn nhanh vị trí.
     - **🚀 Khởi động cùng Windows**: bật/tắt trong menu chuột phải.
 

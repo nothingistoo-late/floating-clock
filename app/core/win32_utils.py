@@ -271,15 +271,24 @@ class SingleInstanceMutex:
     """
     MUTEX_NAME = "Local\\TopFloatingClock_SingleInstance_Mutex"
 
+    ERROR_ALREADY_EXISTS = 183
+
     def __init__(self):
         self._mutex = None
-        self._kernel32 = ctypes.windll.kernel32
+        # WinDLL riêng với use_last_error=True: ctypes tự lưu mã lỗi ngay sau lời gọi.
+        # Gọi kernel32.GetLastError() trực tiếp không đáng tin (Python có thể gọi API khác xen giữa
+        # → mất ERROR_ALREADY_EXISTS → chạy được 2 bản cùng lúc).
+        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        # Khai báo kiểu HANDLE: mặc định restype là int 32-bit, cắt cụt handle trên Windows 64-bit
+        self._kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        self._kernel32.CreateMutexW.restype = wintypes.HANDLE
+        self._kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        self._kernel32.CloseHandle.restype = wintypes.BOOL
 
     def is_already_running(self):
-        # 183 = ERROR_ALREADY_EXISTS trong Win32 API
         self._mutex = self._kernel32.CreateMutexW(None, False, self.MUTEX_NAME)
-        last_error = self._kernel32.GetLastError()
-        if last_error == 183:
+        last_error = ctypes.get_last_error()
+        if last_error == self.ERROR_ALREADY_EXISTS:
             if self._mutex:
                 try:
                     self._kernel32.CloseHandle(self._mutex)

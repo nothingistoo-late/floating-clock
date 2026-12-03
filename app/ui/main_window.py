@@ -41,7 +41,7 @@ from app.ui.dialogs.salary_stats_dialog import SalaryStatsDialog
 from app.ui.dialogs.youtube_link_dialog import YouTubeLinkDialog
 from app.ui.youtube_overlay import YouTubeOverlay
 from app.services.youtube_player import parse_youtube_url
-from app.core.salary_calculator import clear_ot_session, is_scheduled_workday, reset_ot_session_if_needed
+from app.core.salary_calculator import clear_ot_session, is_holiday_date, is_scheduled_workday, reset_ot_session_if_needed
 from app.core.logger import log_exception_throttled
 from app.services.mascot_service import MascotManager
 from app.messages import ALERT_MESSAGES
@@ -1609,6 +1609,10 @@ class FloatingClock:
 
     # ---------------- 🍅 POMODORO LOGIC ----------------
     def toggle_pomodoro(self):
+        # Phiên vừa hết (đang chờ bấm dialog chuyển giai đoạn): không cho chạy tiếp với 0 giây,
+        # nếu không tick kế tiếp sẽ bắn thêm 1 dialog nữa và cộng sai số vòng
+        if not self.pomo_running and self.pomo_remaining <= 0:
+            return
         self.pomo_running = not self.pomo_running
         self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
@@ -1701,6 +1705,8 @@ class FloatingClock:
     # ---------------- ⏰ ALARMS CHECKER ----------------
     # Máy sleep / treo lâu: chỉ bù các báo thức lỡ trong tối đa ngần này phút (tránh réo dồn báo thức cũ)
     ALARM_CATCHUP_MINUTES = 10
+    # Timer còn từ ngần này giây trở xuống thì số giờ nháy màu cảnh báo
+    TIMER_WARNING_SEC = 10
 
     def _due_alarm_minutes(self, now):
         """
@@ -2044,6 +2050,9 @@ class FloatingClock:
             w_cfg = self.config.get("weather", {})
             if w_cfg.get("enabled", True):
                 w_interval = max(5, w_cfg.get("auto_refresh_min", 30)) * 60
+                # Chưa tải được lần nào (mở máy chưa có mạng...) → thử lại sau 2 phút, không chờ cả 30 phút
+                if not self.weather_mgr.current_weather_str:
+                    w_interval = min(w_interval, 120)
                 if time.time() - getattr(self, "_last_weather_check", 0) > w_interval:
                     self._last_weather_check = time.time()
                     self.refresh_weather()
@@ -2130,9 +2139,9 @@ class FloatingClock:
             ms = int(now.microsecond / 10000)
             time_str += f".{ms:02d}"
 
-        if self.config.get("dynamic_time_color", True):
+        # Màu động chỉ có nghĩa vào ngày có ca làm (Chủ nhật / ngày lễ dùng màu chữ cố định)
+        if self.config.get("dynamic_time_color", True) and is_scheduled_workday(now, self.config):
             try:
-                work_cfg = self.config.get("work_departure", {})
                 today_dep, _ = self.get_today_departure_info(now)
                 today_str = now.strftime("%Y-%m-%d")
                 norm_dep = self._normalize_time_str(today_dep, "17:45:00")
@@ -2190,7 +2199,13 @@ class FloatingClock:
 
         if self.timer_state == "running":
             state_icon = "▶"
-            fg_col = self.get_dynamic_color_by_seconds(self.timer_remaining) if self.config.get("dynamic_time_color", True) else self.config.get("text_color", "#00FFCC")
+            if self.timer_remaining <= self.TIMER_WARNING_SEC:
+                # 10 giây cuối: nháy đỏ / vàng mỗi nửa giây để cảnh báo sắp hết giờ
+                fg_col = "#EF4444" if int(time.monotonic() * 2) % 2 == 0 else "#FBBF24"
+            elif self.config.get("dynamic_time_color", True):
+                fg_col = self.get_dynamic_color_by_seconds(self.timer_remaining)
+            else:
+                fg_col = self.config.get("text_color", "#00FFCC")
         elif self.timer_state == "paused":
             state_icon = "⏸"
             fg_col = "#F59E0B"
@@ -2228,6 +2243,16 @@ class FloatingClock:
                 self.config["target_time_str"] = tgt_str
                 self.config["target_time_label"] = lbl
                 self.save_config()
+            # Chủ nhật / ngày lễ / thứ 7 nghỉ: không có ca → không đếm ngược tới giờ tan làm "ảo"
+            if not is_scheduled_workday(now, self.config):
+                _is_hol, hol_name = is_holiday_date(now, self.config)
+                time_str = "🌴 NGHỈ"
+                self.time_label.configure(text=time_str, fg="#10B981")
+                reason = hol_name if _is_hol else today_tag
+                sub_txt = f"{mascot_prefix}🎯 HÔM NAY NGHỈ ({reason})"
+                self.sub_label.configure(text=sub_txt, fg="#F59E0B")
+                self._check_and_resize(time_str, sub_txt)
+                return
         else:
             tgt_str = self.config.get("target_time_str", "17:45:00")
             lbl = self.config.get("target_time_label", "Tan làm")

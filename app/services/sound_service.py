@@ -19,6 +19,9 @@ class SoundManager:
     def __init__(self):
         self._ringing = False
         self._thread = None
+        # Mã phiên chuông: mỗi lần play_alarm_loop tăng 1, luồng cũ thấy lệch mã thì tự dừng.
+        # (Chỉ dùng cờ _ringing thì luồng cũ đang Beep dở sẽ thấy cờ bật lại → 2 luồng kêu chồng nhau)
+        self._ring_id = 0
         self.sound_enabled = True
 
     def is_ringing(self):
@@ -26,12 +29,17 @@ class SoundManager:
 
     def stop_alarm(self):
         self._ringing = False
+        self._ring_id += 1
 
     def play_alarm_loop(self, message="Báo thức"):
         if not self.sound_enabled:
             return
         self.stop_alarm()
         self._ringing = True
+        my_id = self._ring_id
+
+        def _active():
+            return self._ringing and self._ring_id == my_id
 
         def _worker():
             melody = [
@@ -40,9 +48,9 @@ class SoundManager:
                 (1046, 120), (1318, 120), (1568, 120), (2093, 220),
                 (2349, 150), (2093, 400), (0, 300)
             ]
-            while self._ringing:
+            while _active():
                 for freq, dur in melody:
-                    if not self._ringing:
+                    if not _active():
                         break
                     if freq == 0:
                         time.sleep(dur / 1000.0)
