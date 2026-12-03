@@ -523,11 +523,15 @@ SALARY_TEXTS = {
 # ====================================================================
 # 📅 5. DANH SÁCH CÁC NGÀY LỄ LỚN TRONG NĂM
 # ====================================================================
+# Định dạng: xem app/core/holidays.py
+#   lunar=True  → month/day là Âm lịch, tự tính ra ngày Dương theo từng năm
+#   offset/days → kỳ nghỉ nhiều ngày (Tết: từ ngày cuối năm (29 hoặc 30 Tết) đến hết mùng 4 = 5 ngày theo Bộ luật Lao động)
+#   day_off=False → chỉ đếm ngược cho vui, KHÔNG tính là ngày nghỉ hưởng lương
 HOLIDAYS_DATA = [
     {"name": "🎆 Tết Dương Lịch", "month": 1, "day": 1},
-    {"name": "🧧 Tết Nguyên Đán (Âm Lịch)", "month": 2, "day": 17},
-    {"name": "👑 Giỗ Tổ Hùng Vương (10/3 Âm)", "month": 4, "day": 26},
-    {"name": "🇻🇳 Thống Nhất & Lao Động (30/4 - 1/5)", "month": 4, "day": 30},
+    {"name": "🧧 Tết Nguyên Đán (Âm Lịch)", "month": 1, "day": 1, "lunar": True, "offset": -1, "days": 5},
+    {"name": "👑 Giỗ Tổ Hùng Vương (10/3 Âm)", "month": 3, "day": 10, "lunar": True},
+    {"name": "🇻🇳 Thống Nhất & Lao Động (30/4 - 1/5)", "month": 4, "day": 30, "days": 2},
     {"name": "⭐ Quốc Khánh Việt Nam (2/9)", "month": 9, "day": 2},
-    {"name": "🎄 Lễ Giáng Sinh (Noel 25/12)", "month": 12, "day": 25}
+    {"name": "🎄 Lễ Giáng Sinh (Noel 25/12)", "month": 12, "day": 25, "day_off": False}
 ]

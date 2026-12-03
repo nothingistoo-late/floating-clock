@@ -1,6 +1,7 @@
 """
 Control Center & Settings Dialog (All configuration tabs and tools)
 """
+import copy
 from datetime import datetime
 import math
 import tkinter as tk
@@ -9,6 +10,7 @@ from app.constants import APP_VERSION, CITY_COORDINATES
 from app.core.autostart import is_start_with_windows, set_start_with_windows
 from app.services.sound_service import sound_mgr
 from app.messages import HOLIDAYS_DATA
+from app.core.holidays import next_occurrence
 from app.core.salary_calculator import get_payday_countdown_info
 
 
@@ -686,44 +688,68 @@ class ControlCenterDialog(tk.Toplevel):
         self.tree_milestones.heading("name", text="Dịp lễ / Cột mốc")
         self.tree_milestones.heading("days", text="Còn lại")
         self.tree_milestones.heading("date", text="Ngày diễn ra")
-        self.tree_milestones.column("name", width=260)
-        self.tree_milestones.column("days", width=110, anchor="center")
-        self.tree_milestones.column("date", width=120, anchor="center")
+        self.tree_milestones.column("name", width=240)
+        self.tree_milestones.column("days", width=100, anchor="center")
+        self.tree_milestones.column("date", width=150, anchor="center")
         self.tree_milestones.pack(fill="both", expand=True, pady=4)
 
-        # Form thêm dịp lễ mới
-        add_frame = tk.LabelFrame(f, text="➕ Thêm dịp lễ / Ngày kỷ niệm mới", font=("Segoe UI", 9, "bold"), bg="#151a24", fg="#38BDF8", padx=8, pady=6)
-        add_frame.pack(fill="x", pady=(4, 6))
+        # Form thêm / sửa dịp lễ — bấm chọn 1 dòng trong bảng để nạp vào form và sửa
+        self.tree_milestones.bind("<<TreeviewSelect>>", self._on_holiday_selected)
+        self._editing_holiday_idx = None
 
-        tk.Label(add_frame, text="Tên dịp lễ:", font=("Segoe UI", 9), bg="#151a24", fg="#F8FAFC").grid(row=0, column=0, sticky="w", padx=(0, 4))
-        self.ent_new_holiday_name = tk.Entry(add_frame, font=("Segoe UI", 9), width=22, bg="#1e2430", fg="#F8FAFC", insertbackground="#fff", relief="flat")
-        self.ent_new_holiday_name.grid(row=0, column=1, sticky="w", padx=(0, 10))
+        lbl_kw = {"font": ("Segoe UI", 9), "bg": "#151a24", "fg": "#F8FAFC"}
+        spin_kw = {"width": 3, "font": ("Segoe UI", 9), "bg": "#1e2430", "fg": "#00FFCC"}
+        chk_kw = {
+            "font": ("Segoe UI", 9), "bg": "#151a24", "fg": "#F8FAFC", "selectcolor": "#1e2430",
+            "activebackground": "#151a24", "activeforeground": "#F8FAFC",
+        }
 
-        tk.Label(add_frame, text="Ngày:", font=("Segoe UI", 9), bg="#151a24", fg="#F8FAFC").grid(row=0, column=2, sticky="w", padx=(0, 2))
-        self.spin_new_holiday_day = tk.Spinbox(add_frame, from_=1, to=31, width=3, font=("Segoe UI", 9), bg="#1e2430", fg="#00FFCC")
-        self.spin_new_holiday_day.delete(0, "end")
-        self.spin_new_holiday_day.insert(0, "1")
-        self.spin_new_holiday_day.grid(row=0, column=3, sticky="w", padx=(0, 8))
+        self.hol_form = tk.LabelFrame(f, text="➕ Thêm dịp lễ mới  (chọn 1 dòng trong bảng để sửa)", font=("Segoe UI", 9, "bold"), bg="#151a24", fg="#38BDF8", padx=8, pady=6)
+        self.hol_form.pack(fill="x", pady=(4, 6))
 
-        tk.Label(add_frame, text="Tháng:", font=("Segoe UI", 9), bg="#151a24", fg="#F8FAFC").grid(row=0, column=4, sticky="w", padx=(0, 2))
-        self.spin_new_holiday_month = tk.Spinbox(add_frame, from_=1, to=12, width=3, font=("Segoe UI", 9), bg="#1e2430", fg="#00FFCC")
-        self.spin_new_holiday_month.delete(0, "end")
-        self.spin_new_holiday_month.insert(0, "1")
-        self.spin_new_holiday_month.grid(row=0, column=5, sticky="w", padx=(0, 10))
+        # Biến của form — đổi giá trị nào cũng cập nhật dòng xem trước
+        self.var_hol_day = tk.StringVar(value="1")
+        self.var_hol_month = tk.StringVar(value="1")
+        self.var_hol_before = tk.StringVar(value="0")
+        self.var_hol_days = tk.StringVar(value="1")
+        self.var_hol_lunar = tk.BooleanVar(value=False)
+        self.var_hol_day_off = tk.BooleanVar(value=True)
 
-        btn_add_hol = tk.Button(
-            add_frame,
-            text="➕ Thêm",
-            font=("Segoe UI", 8, "bold"),
-            bg="#059669",
-            fg="#FFFFFF",
-            relief="flat",
-            padx=10,
-            pady=3,
-            cursor="hand2",
-            command=self._add_custom_holiday
-        )
-        btn_add_hol.grid(row=0, column=6, sticky="w")
+        # Hàng 0: Tên, ngày/tháng mốc, Âm lịch
+        tk.Label(self.hol_form, text="Tên:", **lbl_kw).grid(row=0, column=0, sticky="w", padx=(0, 4))
+        self.ent_new_holiday_name = tk.Entry(self.hol_form, font=("Segoe UI", 9), width=26, bg="#1e2430", fg="#F8FAFC", insertbackground="#fff", relief="flat")
+        self.ent_new_holiday_name.grid(row=0, column=1, columnspan=3, sticky="w", padx=(0, 10))
+
+        tk.Label(self.hol_form, text="Ngày:", **lbl_kw).grid(row=0, column=4, sticky="w", padx=(0, 2))
+        tk.Spinbox(self.hol_form, from_=1, to=31, textvariable=self.var_hol_day, **spin_kw).grid(row=0, column=5, sticky="w", padx=(0, 8))
+        tk.Label(self.hol_form, text="Tháng:", **lbl_kw).grid(row=0, column=6, sticky="w", padx=(0, 2))
+        tk.Spinbox(self.hol_form, from_=1, to=12, textvariable=self.var_hol_month, **spin_kw).grid(row=0, column=7, sticky="w", padx=(0, 8))
+        tk.Checkbutton(self.hol_form, text="🌙 Âm lịch", variable=self.var_hol_lunar, **chk_kw).grid(row=0, column=8, sticky="w")
+
+        # Hàng 1: kỳ nghỉ (nghỉ trước mốc bao nhiêu ngày, tổng số ngày nghỉ), có tính là ngày nghỉ không
+        tk.Label(self.hol_form, text="Nghỉ trước mốc:", **lbl_kw).grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        tk.Spinbox(self.hol_form, from_=0, to=10, textvariable=self.var_hol_before, **spin_kw).grid(row=1, column=2, sticky="w", pady=(4, 0))
+        tk.Label(self.hol_form, text="ngày", **lbl_kw).grid(row=1, column=3, sticky="w", padx=(2, 10), pady=(4, 0))
+        tk.Label(self.hol_form, text="Tổng số ngày nghỉ:", **lbl_kw).grid(row=1, column=4, columnspan=3, sticky="w", pady=(4, 0))
+        tk.Spinbox(self.hol_form, from_=1, to=15, textvariable=self.var_hol_days, **spin_kw).grid(row=1, column=7, sticky="w", pady=(4, 0))
+        tk.Checkbutton(self.hol_form, text="💼 Nghỉ hưởng lương", variable=self.var_hol_day_off, **chk_kw).grid(row=1, column=8, sticky="w", pady=(4, 0))
+
+        # Hàng 2: xem trước kỳ nghỉ thực tế (ngày Dương) để chỉnh cho đúng lịch nghỉ năm nay
+        self.lbl_hol_preview = tk.Label(self.hol_form, text="", font=("Segoe UI", 8), bg="#151a24", fg="#94A3B8", anchor="w", justify="left")
+        self.lbl_hol_preview.grid(row=2, column=0, columnspan=9, sticky="w", pady=(4, 0))
+
+        # Hàng 3: nút thao tác
+        btn_row = tk.Frame(self.hol_form, bg="#151a24")
+        btn_row.grid(row=3, column=0, columnspan=9, sticky="w", pady=(6, 0))
+        btn_kw = {"font": ("Segoe UI", 8, "bold"), "relief": "flat", "padx": 10, "pady": 3, "cursor": "hand2"}
+        tk.Button(btn_row, text="➕ Thêm mới", bg="#059669", fg="#FFFFFF", command=self._add_custom_holiday, **btn_kw).pack(side="left", padx=(0, 6))
+        self.btn_hol_save = tk.Button(btn_row, text="💾 Lưu thay đổi", bg="#2563EB", fg="#FFFFFF", state="disabled", command=self._save_edited_holiday, **btn_kw)
+        self.btn_hol_save.pack(side="left", padx=(0, 6))
+        tk.Button(btn_row, text="✖ Bỏ chọn", bg="#334155", fg="#CBD5E1", command=self._clear_holiday_form, **btn_kw).pack(side="left")
+
+        for var in (self.var_hol_day, self.var_hol_month, self.var_hol_before, self.var_hol_days, self.var_hol_lunar, self.var_hol_day_off):
+            var.trace_add("write", lambda *_: self._update_holiday_preview())
+        self._update_holiday_preview()
 
         # Nút quản lý
         act_frame = tk.Frame(f, bg="#151a24")
@@ -771,49 +797,177 @@ class ControlCenterDialog(tk.Toplevel):
         if p_date:
             self.tree_milestones.insert("", "end", values=("💰 Ngày nhận lương tiếp theo", f"⏳ {p_days} ngày", p_date))
 
-        # 2. Danh sách các ngày lễ từ cấu hình
+        # 2. Danh sách các ngày lễ từ cấu hình (lễ Âm lịch tự đổi sang ngày Dương của năm tương ứng)
         holidays = self.app.config.get("holidays", HOLIDAYS_DATA)
+        today = now.date()
         computed_events = []
         for idx, h in enumerate(holidays):
             try:
-                m = int(h.get("month", 1))
-                d = int(h.get("day", 1))
-                dt = datetime(now.year, m, d)
-                # So sánh theo ngày — sáng ngày lễ vẫn hiện "0 ngày", không nhảy sang năm sau
-                if dt.date() < now.date():
-                    dt = datetime(now.year + 1, m, d)
-                computed_events.append((h.get("name", "Dịp lễ"), dt, idx))
+                span = next_occurrence(h, today)
+                if span:
+                    computed_events.append((h, span, idx))
             except Exception:
                 pass
 
         # Sort theo thứ tự thời gian gần nhất
-        for name, dt, idx in sorted(computed_events, key=lambda x: x[1]):
-            diff_d = max(0, (dt.date() - now.date()).days)
-            self.tree_milestones.insert("", "end", values=(name, f"⏳ {diff_d} ngày", dt.strftime("%d/%m/%Y")), tags=(str(idx),))
+        for h, (anchor, start, end), idx in sorted(computed_events, key=lambda x: x[1][1]):
+            name = h.get("name", "Dịp lễ")
+            if start <= today <= end:
+                days_txt = "🎉 Đang nghỉ" if h.get("day_off", True) else "🎉 Hôm nay"
+            else:
+                # Đếm ngược tới ngày mốc (vd: mùng 1 Tết), không phải ngày bắt đầu kỳ nghỉ
+                days_txt = f"⏳ {max(0, (anchor - today).days)} ngày"
+            if start == end:
+                date_txt = start.strftime("%d/%m/%Y")
+            else:
+                date_txt = f"{start.strftime('%d/%m')} – {end.strftime('%d/%m/%Y')}"
+            self.tree_milestones.insert("", "end", values=(name, days_txt, date_txt), tags=(str(idx),))
+
+    # ---------------- ✏️ FORM THÊM / SỬA DỊP LỄ ----------------
+    def _read_holiday_form(self, base=None, show_errors=True):
+        """
+        Đọc form thành 1 mục lễ (dict). Trả None nếu dữ liệu không hợp lệ.
+        :param base: mục lễ đang sửa — giữ lại các khóa khác ngoài form (nếu có)
+        """
+        def _fail(msg):
+            if show_errors:
+                messagebox.showerror("Lỗi", msg, parent=self)
+            return None
+
+        name = self.ent_new_holiday_name.get().strip()
+        if show_errors and not name:
+            return _fail("Vui lòng nhập tên dịp lễ!")
+
+        is_lunar = bool(self.var_hol_lunar.get())
+        try:
+            d = int(self.var_hol_day.get().strip())
+            m = int(self.var_hol_month.get().strip())
+            before = int(self.var_hol_before.get().strip())
+            n_days = int(self.var_hol_days.get().strip())
+        except (ValueError, tk.TclError):
+            return _fail("Ngày, tháng và số ngày nghỉ phải là số!")
+
+        if not (1 <= m <= 12):
+            return _fail("Tháng chỉ từ 1 đến 12!")
+        if not (0 <= before <= 10):
+            return _fail("Số ngày nghỉ trước mốc chỉ từ 0 đến 10!")
+        if not (1 <= n_days <= 15):
+            return _fail("Tổng số ngày nghỉ chỉ từ 1 đến 15!")
+        if is_lunar:
+            # Tháng Âm có tối đa 30 ngày (tháng thiếu không có ngày 30 sẽ tự lùi về 29)
+            if not (1 <= d <= 30):
+                return _fail("Ngày Âm lịch chỉ từ 1 đến 30!")
+        else:
+            try:
+                datetime(2024, m, d)  # 2024 là năm nhuận → cho phép 29/2
+            except ValueError:
+                return _fail(f"Ngày {d:02d}/{m:02d} không tồn tại!")
+
+        entry = dict(base or {})
+        entry.update({"name": name, "month": m, "day": d})
+        # Chỉ ghi các khóa khác mặc định để file config gọn, dễ đọc
+        for key, value, default in (("lunar", is_lunar, False), ("offset", -before, 0),
+                                    ("days", n_days, 1), ("day_off", bool(self.var_hol_day_off.get()), True)):
+            if value != default:
+                entry[key] = value
+            else:
+                entry.pop(key, None)
+        return entry
+
+    def _update_holiday_preview(self):
+        """Hiện kỳ nghỉ thực tế (ngày Dương) của mục đang nhập để người dùng kiểm tra trước khi lưu."""
+        if not hasattr(self, "lbl_hol_preview"):
+            return
+        entry = self._read_holiday_form(show_errors=False)
+        if entry is None:
+            self.lbl_hol_preview.configure(text="⚠️ Ngày / tháng chưa hợp lệ", fg="#F59E0B")
+            return
+        span = next_occurrence(entry, datetime.now().date())
+        if not span:
+            self.lbl_hol_preview.configure(text="⚠️ Không tính được ngày diễn ra", fg="#F59E0B")
+            return
+        anchor, start, end = span
+        if start == end:
+            txt = f"📆 Lần tới: {start.strftime('%d/%m/%Y')}"
+        else:
+            txt = f"📆 Lần tới: nghỉ {start.strftime('%d/%m')} – {end.strftime('%d/%m/%Y')} ({(end - start).days + 1} ngày)"
+        if entry.get("lunar"):
+            txt += f"  •  mốc {entry['day']:02d}/{entry['month']:02d} Âm = {anchor.strftime('%d/%m/%Y')}"
+        if not entry.get("day_off", True):
+            txt += "  •  chỉ đếm ngược, không tính nghỉ"
+        self.lbl_hol_preview.configure(text=txt, fg="#94A3B8")
+
+    def _fill_holiday_form(self, h):
+        self.ent_new_holiday_name.delete(0, "end")
+        self.ent_new_holiday_name.insert(0, h.get("name", ""))
+        self.var_hol_day.set(str(h.get("day", 1)))
+        self.var_hol_month.set(str(h.get("month", 1)))
+        try:
+            offset = int(h.get("offset", 0) or 0)
+        except (TypeError, ValueError):
+            offset = 0
+        self.var_hol_before.set(str(max(0, -offset)))
+        self.var_hol_days.set(str(h.get("days", 1) or 1))
+        self.var_hol_lunar.set(bool(h.get("lunar", False)))
+        self.var_hol_day_off.set(bool(h.get("day_off", True)))
+
+    def _clear_holiday_form(self):
+        self._editing_holiday_idx = None
+        self._fill_holiday_form({})
+        self.btn_hol_save.configure(state="disabled")
+        self.hol_form.configure(text="➕ Thêm dịp lễ mới  (chọn 1 dòng trong bảng để sửa)")
+        sel = self.tree_milestones.selection()
+        if sel:
+            self.tree_milestones.selection_remove(*sel)
+
+    def _selected_holiday_idx(self):
+        """Vị trí (trong config["holidays"]) của dòng đang chọn; None nếu chưa chọn / chọn dòng lương."""
+        selected = self.tree_milestones.selection()
+        if not selected:
+            return None
+        tags = self.tree_milestones.item(selected[0], "tags")
+        try:
+            return int(tags[0])
+        except (IndexError, TypeError, ValueError):
+            return None
+
+    def _on_holiday_selected(self, event=None):
+        idx = self._selected_holiday_idx()
+        holidays = self.app.config.get("holidays", [])
+        if idx is None or not (0 <= idx < len(holidays)):
+            return
+        self._editing_holiday_idx = idx
+        self._fill_holiday_form(holidays[idx])
+        self.btn_hol_save.configure(state="normal")
+        self.hol_form.configure(text=f"✏️ Đang sửa: {holidays[idx].get('name', '')}")
 
     def _add_custom_holiday(self):
-        name = self.ent_new_holiday_name.get().strip()
-        if not name:
-            messagebox.showwarning("Cảnh báo", "Vui lòng nhập tên dịp lễ!", parent=self)
+        entry = self._read_holiday_form()
+        if entry is None:
             return
-
-        try:
-            d = int(self.spin_new_holiday_day.get().strip())
-            m = int(self.spin_new_holiday_month.get().strip())
-            if not (1 <= m <= 12 and 1 <= d <= 31):
-                raise ValueError("Ngày hoặc tháng không hợp lệ!")
-            datetime(2024, m, d)
-        except Exception as e:
-            messagebox.showerror("Lỗi", f"Ngày tháng không hợp lệ: {e}", parent=self)
-            return
-
         holidays = list(self.app.config.get("holidays", HOLIDAYS_DATA))
-        holidays.append({"name": name, "month": m, "day": d})
+        holidays.append(entry)
         self.app.config["holidays"] = holidays
         self.app.save_config()
         self._populate_milestones_list()
-        self.ent_new_holiday_name.delete(0, "end")
-        messagebox.showinfo("Thành công", f"Đã thêm dịp lễ: {name} ({d:02d}/{m:02d})", parent=self)
+        self._clear_holiday_form()
+        messagebox.showinfo("Thành công", f"Đã thêm dịp lễ: {entry['name']}", parent=self)
+
+    def _save_edited_holiday(self):
+        idx = self._editing_holiday_idx
+        holidays = list(self.app.config.get("holidays", HOLIDAYS_DATA))
+        if idx is None or not (0 <= idx < len(holidays)):
+            messagebox.showwarning("Cảnh báo", "Vui lòng bấm chọn một dịp lễ trong bảng để sửa!", parent=self)
+            return
+        entry = self._read_holiday_form(base=holidays[idx])
+        if entry is None:
+            return
+        holidays[idx] = entry  # thay bằng dict mới, không sửa trực tiếp (tránh đụng HOLIDAYS_DATA gốc)
+        self.app.config["holidays"] = holidays
+        self.app.save_config()
+        self._populate_milestones_list()
+        self._clear_holiday_form()
+        messagebox.showinfo("Thành công", f"Đã lưu thay đổi: {entry['name']}", parent=self)
 
     def _delete_selected_holiday(self):
         selected = self.tree_milestones.selection()
@@ -821,31 +975,31 @@ class ControlCenterDialog(tk.Toplevel):
             messagebox.showwarning("Cảnh báo", "Vui lòng bấm chọn một dịp lễ trong bảng để xóa!", parent=self)
             return
 
-        item_vals = self.tree_milestones.item(selected[0], "values")
-        if not item_vals:
-            return
-
-        name_to_del = item_vals[0]
-        if "Ngày nhận lương" in name_to_del:
+        idx = self._selected_holiday_idx()
+        holidays = list(self.app.config.get("holidays", HOLIDAYS_DATA))
+        if idx is None or not (0 <= idx < len(holidays)):
             messagebox.showinfo("Thông báo", "Ngày nhận lương được cấu hình tại tab 'Tiền Lương', không thể xóa ở đây.", parent=self)
             return
 
+        name_to_del = holidays[idx].get("name", "Dịp lễ")
         if not messagebox.askyesno("Xác nhận", f"Bạn có chắc muốn xóa dịp lễ '{name_to_del}'?", parent=self):
             return
 
-        holidays = list(self.app.config.get("holidays", HOLIDAYS_DATA))
-        new_holidays = [h for h in holidays if h.get("name") != name_to_del]
-        self.app.config["holidays"] = new_holidays
+        # Xóa đúng 1 dòng theo vị trí (trước đây xóa theo tên → trùng tên là mất hết)
+        del holidays[idx]
+        self.app.config["holidays"] = holidays
         self.app.save_config()
         self._populate_milestones_list()
+        self._clear_holiday_form()
         messagebox.showinfo("Thành công", f"Đã xóa dịp lễ '{name_to_del}'!", parent=self)
 
     def _reset_default_holidays(self):
         if not messagebox.askyesno("Xác nhận", "Khôi phục lại danh sách các dịp lễ lớn mặc định của Việt Nam?", parent=self):
             return
-        self.app.config["holidays"] = list(HOLIDAYS_DATA)
+        self.app.config["holidays"] = copy.deepcopy(HOLIDAYS_DATA)
         self.app.save_config()
         self._populate_milestones_list()
+        self._clear_holiday_form()
         messagebox.showinfo("Thành công", "Đã khôi phục danh sách dịp lễ mặc định!", parent=self)
 
     # ---------------- ⏳ TAB TIMER ----------------

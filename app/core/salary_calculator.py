@@ -4,6 +4,7 @@ Hỗ trợ tăng ca (OT session), BHXH NLĐ ước lượng, gross/net trên đ�
 """
 import calendar
 from datetime import datetime, timedelta
+from app.core.holidays import find_holiday
 from app.messages import SALARY_TEXTS
 
 
@@ -41,15 +42,14 @@ def get_payday_countdown_info(now, payday_day=5):
 
 
 def is_holiday_date(now, config):
-    """Kiểm tra hôm nay có khớp holidays (month/day) trong config không."""
+    """
+    Hôm nay có phải ngày NGHỈ LỄ (hưởng lương) không — hỗ trợ lễ Âm lịch & kỳ nghỉ nhiều ngày.
+    Dịp lễ có day_off=False (vd: Noel) chỉ để đếm ngược, không tính là ngày nghỉ.
+    """
     try:
-        holidays = config.get("holidays") or []
-        for h in holidays:
-            if int(h.get("month", 0)) == now.month and int(h.get("day", 0)) == now.day:
-                return True, h.get("name", "Ngày lễ")
+        return find_holiday(now, config.get("holidays") or [], day_off_only=True)
     except Exception:
-        pass
-    return False, ""
+        return False, ""
 
 
 def works_saturday(config):

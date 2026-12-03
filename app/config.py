@@ -7,6 +7,9 @@ import os
 import sys
 from datetime import datetime
 
+from app.core.holidays import migrate_legacy_holidays
+from app.messages import HOLIDAYS_DATA
+
 if getattr(sys, 'frozen', False):
     APP_DIR = os.path.dirname(sys.executable)
     BUNDLE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
@@ -113,14 +116,8 @@ DEFAULT_CONFIG = {
     },
     # Milestone & Payday Countdown (Đếm ngược ngày lương & Lễ)
     "payday_day": 5,
-    "holidays": [
-        {"name": "🎆 Tết Dương Lịch", "month": 1, "day": 1},
-        {"name": "🧧 Tết Nguyên Đán (Âm Lịch)", "month": 2, "day": 17},
-        {"name": "👑 Giỗ Tổ Hùng Vương (10/3 Âm)", "month": 4, "day": 26},
-        {"name": "🇻🇳 Thống Nhất & Lao Động (30/4 - 1/5)", "month": 4, "day": 30},
-        {"name": "⭐ Quốc Khánh Việt Nam (2/9)", "month": 9, "day": 2},
-        {"name": "🎄 Lễ Giáng Sinh (Noel 25/12)", "month": 12, "day": 25}
-    ],
+    # Lễ Âm lịch tự tính theo từng năm — định dạng xem app/core/holidays.py
+    "holidays": copy.deepcopy(HOLIDAYS_DATA),
     # System Monitor (CPU & RAM)
     "show_sys_monitor": False,
     # Auto-Hide on edge (Tự thu gọn khi rời chuột)
@@ -181,6 +178,8 @@ def load_config():
                 data = json.load(f)
             if isinstance(data, dict):
                 cfg = deep_merge(cfg, data)
+                # Nâng cấp lễ mặc định kiểu cũ (Tết ghi cứng 17/2/2026...) sang lễ Âm lịch tự tính
+                cfg["holidays"], _ = migrate_legacy_holidays(cfg.get("holidays"), HOLIDAYS_DATA)
             else:
                 _backup_broken_config()
         except Exception:
