@@ -1,120 +1,169 @@
 # 🕒 Top Floating Multi-Clock (Đồng Hồ Nổi Ghim Đỉnh Màn Hình Đa Năng)
 
-Ứng dụng đồng hồ nổi chuyên nghiệp (Floating Always-On-Top Multi-Clock), siêu nhẹ, mượt mà, tích hợp đầy đủ các chế độ: **Đồng hồ thời gian thực, Đếm ngược, Đếm đến mốc giờ, Báo thức thông minh, Bấm giờ thể thao, Pomodoro Focus, Bộ đếm tiền lương nhảy theo giây, Focus MIT Task, và Giám sát CPU/RAM**.
+Ứng dụng đồng hồ nổi luôn nằm trên cùng (Floating Always-On-Top) cho Windows, siêu nhẹ, viết bằng Python + Tkinter thuần.
+Tích hợp: **Đồng hồ, Đếm ngược tan làm, Timer, Stopwatch, Pomodoro, Báo thức, Bộ đếm tiền lương realtime (kèm tăng ca & BHXH), Đếm ngược ngày lễ (hỗ trợ Âm lịch), Thời tiết, Âm thanh tập trung, Xem YouTube khi rê chuột, Mèo Pixel Cat** và nhiều tiện ích khác.
 
 ---
 
-## ✨ Các Chế Độ & Tính Năng Đỉnh Cao
+## 📥 Cài Đặt
 
-1. **🕒 Đồng Hồ Thời Gian Thực (Realtime Clock)**:
-   - Hiển thị chuẩn xác `HH:MM:SS`, hỗ trợ chế độ 12h/24h, mili-giây (`.ms`).
-   - Tự động hiển thị Thứ & Ngày tháng (`T5, 02/10/2026`).
-   - Huy hiệu báo thức thông minh (hiển thị mốc báo thức gần nhất sắp tới).
+Tải bản mới nhất tại trang [**Releases**](https://github.com/nothingistoo-late/floating-clock/releases):
 
-2. **⏳ Đếm Ngược (Countdown Timer)**:
-   - Các nút cài nhanh: 1m, 3m, 5m, 10m, 15m, 25m, 30m, 1h hoặc nhập tùy ý theo Giờ:Phút:Giây.
-   - Nhấp đúp chuột hoặc bấm `Space` để Bắt đầu / Tạm dừng / Tiếp tục.
-   - Khi còn dưới 10 giây: Đổi màu cảnh báo trực quan.
-   - Khi hết giờ: **Chuông báo thức réo rắt + Viền nhấp nháy + Hộp thoại thông báo nổi bật** (có nút Tắt chuông hoặc Lặp lại).
+| Gói | Mô tả |
+| :--- | :--- |
+| `FloatingClock_Setup_vX.Y.Z.exe` | **Bộ cài đặt (khuyên dùng)**: tạo shortcut, tuỳ chọn khởi động cùng Windows, gỡ cài đặt sạch sẽ. |
+| `FloatingClock_Portable_vX.Y.Z.zip` | **Bản portable**: giải nén ra là chạy, không cần cài. Giữ nguyên thư mục `app\bin` cạnh file exe (chứa `mpv.exe` cho tính năng YouTube). |
 
-3. **🎯 Đếm Ngược Tan Làm Tự Động (Work Departure Schedule)**:
-   - Tự động nhận diện thứ trong tuần:
-     - **Thứ 2 đến Thứ 6 (T2 - T6)**: Mặc định **`17:45`**
-     - **Riêng Thứ 7**: Mặc định **`16:00`** (về sớm)
-   - Cho phép tự do chỉnh lại mốc giờ trong Bảng điều khiển (Control Center).
-   - Tự động đếm ngược thời gian còn lại: `Còn -01:23:45`.
-   - Khi đến đúng mốc giờ: Chuông reo thông báo chúc mừng đã đến giờ về!
+App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (có thể tắt trong Bảng điều khiển), hoặc kiểm tra thủ công qua menu chuột phải → **🔄 Kiểm tra bản cập nhật...**
 
-4. **💸 Realtime Salary Ticker (Bộ Đếm Tiền Lương 2 Dòng: Ngày & Tháng)**:
-   - **Dòng 1 (Theo ngày)**: Tích lũy tiền lương kiếm được hôm nay nhảy theo từng giây (`💸 Ngày: +125.430 đ`).
-   - **Dòng 2 (Theo tháng)**: Tổng tiền lương tích lũy từ đầu tháng đến hiện tại + phần trăm tháng (`📅 Tháng: 4.825.430 đ (32.1%)`).
-   - Tùy chỉnh lương tháng, số ngày làm việc/tháng, số giờ làm việc/ngày, bật/tắt từng dòng theo ý muốn.
-   - Chế độ riêng tư: Bấm phím **`S`** (hoặc click vào dòng lương) để ẩn/hiện (`💸 •••••• đ`).
+---
 
-5. **🎯 Focus MIT Task (Mục Tiêu Quan Trọng Nhất Hôm Nay)**:
-   - Giữ 1 nhiệm vụ trọng tâm duy nhất hiển thị cạnh đồng hồ để chống xao nhãng.
-   - Bấm phím **`T`** hoặc nhấp chuột vào dòng task để mở hộp thoại cập nhật / đánh dấu hoàn thành.
+## ✨ Các Chế Độ & Tính Năng
 
-6. **📅 Payday & Holiday Milestones (Đếm Ngược Ngày Nhận Lương & Dịp Lễ)**:
-   - Đếm ngược chính xác số ngày tới kỳ nhận lương định kỳ (ví dụ mùng 5 hàng tháng).
-   - Bảng theo dõi các kỳ nghỉ lễ lớn tại Việt Nam: Tết Dương Lịch, Tết Nguyên Đán, Giỗ Tổ Hùng Vương, 30/4 - 1/5, Quốc Khánh 2/9, Giáng Sinh...
+### ⏱️ Các chế độ hiển thị (đổi nhanh bằng phím `F2`)
 
-7. **📊 Realtime Win32 System Monitor (Giám Sát CPU & RAM %)**:
-   - Đo lường mức sử dụng CPU & RAM theo thời gian thực bằng Win32 Ctypes thuần túy (siêu nhẹ, không tốn tài nguyên).
+1. **🕒 Đồng Hồ Thời Gian Thực (Clock)**
+   - Hiển thị `HH:MM:SS`, hỗ trợ 12h/24h, mili-giây.
+   - Tự hiển thị Thứ & Ngày tháng (`Thứ 5, 03/12/2026`) và mốc báo thức sắp tới gần nhất.
 
-8. **🚀 Khởi Động Cùng Windows (Start with Windows)**:
-   - Tích hợp Windows Registry, tự động chạy cùng hệ điều hành mỗi khi mở máy.
+2. **🎯 Đếm Ngược Tan Làm (Target Time)**
+   - Tự nhận diện thứ trong tuần: **T2 – T6** mặc định `17:45`, **Thứ 7** mặc định `16:00` (chỉnh được trong Bảng điều khiển).
+   - Tự bỏ qua Chủ nhật & ngày nghỉ lễ, đến giờ thì reo chuông chúc mừng tan làm.
 
-9. **🧲 Tự Động Làm Mờ Khi Rời Chuột (Auto-Fade / Auto-Hide - Phím `H`)**:
-   - Khi không rê chuột vào widget, đồng hồ tự động mờ đi nhẹ nhàng để không che khuất tài liệu hay màn hình làm việc.
+3. **⏳ Đếm Ngược (Countdown Timer)**
+   - Cài nhanh 1m / 3m / 5m / 10m / 15m / 25m / 30m / 1h hoặc nhập tuỳ ý.
+   - Dưới 10 giây đổi màu cảnh báo; hết giờ: chuông + viền nhấp nháy + hộp thoại (Tắt chuông / Lặp lại).
 
-10. **🤖 AI Động Viên GenZ & Motivational Quotes**:
-    - **Hỗ trợ Groq (gsk_...)**, **Google Gemini**, **OpenAI**, hoặc **OpenRouter** để AI tự động sáng tạo vô số câu GenZ hài hước theo thời gian thực (*slay, flex, healing, đỉnh nóc kịch trần, ting ting, chill, overthinking...*).
-    - **Kho 50+ câu GenZ Offline** tích hợp sẵn khi không có mạng.
-    - Nhấp chuột trực tiếp vào dòng chữ để gọi AI tạo ngay câu mới!
+4. **⏱️ Bấm Giờ (Stopwatch)**: chính xác 1/100 giây, ghi vòng Lap.
 
-11. **💧 Nhắc Nhở Uống Nước & Vươn Vai (Hydration Reminder)**:
-    - Tự động phát chuông Ding-dong êm dịu và hiện popup nhắc nhở sau mỗi 45 phút ngồi máy tính.
+5. **🍅 Pomodoro**: 25m Focus / 5m Break / 15m Long Break, số vòng tuỳ chỉnh, có nút Bắt đầu / Tạm dừng / Bỏ qua.
 
-12. **⏰ Báo Thức Đa Năng (Smart Multi-Alarms)**:
-    - Đặt không giới hạn các mốc báo thức kèm ghi chú, hỗ trợ Snooze 5 phút.
+> Timer & Pomodoro vẫn chạy ngầm khi bạn chuyển sang xem chế độ khác, và không bị lệch khi Windows tự đồng bộ lại giờ hệ thống.
 
-13. **⏱️ Bấm Giờ Thể Thao (Stopwatch) & 🍅 Pomodoro (Focus Timer)**:
-    - Stopwatch đo chuẩn 1/100s, ghi vòng Lap.
-    - Pomodoro 25m Focus / 5m Break / 15m Long Break.
+### 💸 Tiền lương & Ngày lễ
 
-14. 🔍 **Chế Độ Thu Nhỏ Tối Giản (Mini Compact Mode - Phím `M`)**:
-    - Thu nhỏ đồng hồ về dạng capsule siêu gọn gàng, ẩn mọi text phụ, chỉ hiện duy nhất số giờ.
+6. **💸 Bộ Đếm Tiền Lương Realtime**
+   - **Dòng Ngày**: tiền kiếm được hôm nay nhảy theo từng giây. **Dòng Tháng**: tổng tích luỹ từ đầu tháng (hoặc từ ngày lương kỳ trước) + % tháng.
+   - Tuỳ chỉnh lương tháng, số ngày công, số giờ/ngày, giờ nghỉ trưa; tính theo tháng dương lịch hoặc theo kỳ lương.
+   - **⏰ Tăng ca (OT)**: sau giờ tan làm bấm nút OT → nhập giờ bắt đầu → đếm tiền OT realtime theo hệ số ngày thường / Chủ nhật / ngày lễ.
+   - **🧾 BHXH**: ước lượng khoản trích BHXH người lao động, chọn hiển thị Gross hoặc Net trên đồng hồ.
+   - **📊 Thống kê chi tiết**: nhấp đúp vào dòng lương để xem bảng Gross / OT / BHXH / Net.
+   - **🔒 Chế độ riêng tư**: bấm phím `S` để che số tiền (`💸 •••••• đ`).
 
-15. 🌈 **Tự Động Đổi Màu Theo Thời Gian (Dynamic Time Color - Phím `D`)**:
-    - Màu sắc số giờ sẽ tự động biến đổi sống động:
-      - 🔴 **$\ge$ 8 tiếng**: Màu Đỏ (`#EF4444`)
-      - 🟠 **$\ge$ 5 tiếng**: Màu Cam (`#F97316`)
-      - 🟡 **$\ge$ 2 tiếng**: Màu Vàng (`#FBBF24`)
-      - 🟢 **$\ge$ 1 tiếng**: Màu Xanh lá (`#10B981`)
-      - ⚪ **$<$ 1 tiếng**: Màu Trắng sáng Neon (`#FFFFFF`)
+7. **📅 Đếm Ngược Ngày Nhận Lương & Dịp Lễ**
+   - Đếm ngược tới ngày nhận lương định kỳ (vd: mùng 5 hàng tháng).
+   - Danh sách lễ Việt Nam mặc định: Tết Dương lịch, **Tết Nguyên Đán**, **Giỗ Tổ Hùng Vương**, 30/4 – 1/5, Quốc khánh 2/9, Giáng Sinh.
+   - **🌙 Hỗ trợ Âm lịch**: lễ Âm lịch được tự đổi sang ngày Dương **đúng theo từng năm** (vd: Tết 2027 là 06/02/2027).
+   - **Kỳ nghỉ nhiều ngày**: Tết nghỉ từ ngày cuối năm (29 hoặc 30 Tết) đến hết mùng 4, 30/4 – 1/5 nghỉ 2 ngày. Ngày nghỉ lễ được tính là ngày nghỉ hưởng lương và không báo tan làm.
+   - Giáng Sinh chỉ để đếm ngược, **không** tính là ngày nghỉ (đúng theo Bộ luật Lao động).
+   - **✏️ Thêm / Sửa dễ dàng** trong Bảng điều khiển → tab **📅 Ngày Lễ & Lương**: bấm chọn 1 dòng để nạp vào form, chỉnh rồi bấm **💾 Lưu thay đổi**. Mỗi dịp lễ gồm:
 
-16. 🌦️ **Dự Báo Thời Tiết Realtime (Open-Meteo Weather - Phím `W`)**:
-    - Tự động cập nhật nhiệt độ & thời tiết thực tế cho các tỉnh thành Việt Nam (Hà Nội, TP.HCM, Đà Nẵng, Hải Phòng, Cần Thơ, Nha Trang, Đà Lạt, Huế, Vũng Tàu, Quy Nhơn...).
-    - Hiển thị trực quan: `🌤️ Hà Nội: 32°C • Có mây` ngay trên HUD.
-    - Nhấp chuột hoặc bấm phím **`W`** để mở thẻ dự báo chi tiết (nhiệt độ, gió, độ ẩm, tình trạng mây/mưa...).
-    - Hoàn toàn miễn phí, tốc độ cực nhanh, không cần đăng ký API Key.
+     | Trường | Ý nghĩa |
+     | :--- | :--- |
+     | Ngày / Tháng + 🌙 Âm lịch | Ngày mốc của dịp lễ (Dương lịch, hoặc Âm lịch nếu tick) |
+     | Nghỉ trước mốc | Kỳ nghỉ bắt đầu sớm hơn ngày mốc bao nhiêu ngày (vd: Tết nghỉ từ ngày cuối năm → `1`) |
+     | Tổng số ngày nghỉ | Số ngày nghỉ liên tiếp, tính cả ngày bắt đầu |
+     | 💼 Nghỉ hưởng lương | Bỏ tick nếu chỉ muốn đếm ngược (không tính là ngày nghỉ khi tính lương / báo tan làm) |
 
-17. 🎧 **Âm Thanh Tập Trung / White Noise Generator (Phím `F9`)**:
-    - Trình phát âm thanh nền thư giãn giúp kích hoạt trạng thái Deep Work & tăng khả năng tập trung:
-      - 🌧️ **Mưa rào êm dịu (Rainfall)**
-      - 🌊 **Sóng biển dạt dào (Ocean Waves)**
-      - 🧘 **Tiếng ồn nâu sâu lắng (Brown Noise)**
-      - 📻 **Tiếng ồn trắng tĩnh tâm (White Noise)**
-      - 🧠 **Sóng não Alpha 432Hz (Deep Focus & Relax)**
-      - ☕ **Quán cà phê chill (Cafe Ambient)**
-    - Tự động tổng hợp âm thanh đa tầng bằng thuật toán (Procedural Audio Synthesis), phát lặp vô tận, không cần tải file âm thanh nặng từ ngoài.
-    - Bấm phím **`F9`** để Bật / Tắt tức thì ở bất kỳ lúc nào!
+     Dòng **📆 Lần tới** bên dưới form hiện ngay kỳ nghỉ thực tế theo ngày Dương để bạn khớp với lịch nghỉ chính thức mỗi năm.
+     *Ví dụ: Tết 2027 nghỉ 9 ngày từ 27 Tết → Ngày `1` / Tháng `1` / Âm lịch, Nghỉ trước mốc `3`, Tổng số ngày nghỉ `9`.*
+
+### 🧘 Tập trung & Sức khoẻ
+
+8. **🎯 Focus MIT Task**: giữ 1 nhiệm vụ quan trọng nhất hôm nay hiển thị cạnh đồng hồ. Bấm `T` để cập nhật / đánh dấu hoàn thành.
+
+9. **🎧 Âm Thanh Tập Trung (phím `F9`)**: phát lặp âm thanh nền thư giãn, chỉnh âm lượng:
+   🌧️ Mưa rào • 🌊 Sóng biển • ☕ Không gian quán cà phê • 🌲 Rừng đêm yên tĩnh • 📻 White noise
+   *(Âm thanh từ Mixkit & Freesound — xem `app/assets/sounds/CREDITS.txt`)*
+
+10. **💧 Nhắc Uống Nước & Vươn Vai**: chuông nhẹ + popup nhắc nhở sau mỗi 45 phút (tuỳ chỉnh được).
+
+11. **⏰ Báo Thức Đa Năng**: đặt không giới hạn mốc báo thức kèm ghi chú, lặp hằng ngày hoặc 1 lần, hỗ trợ Snooze 5 phút.
+    Nếu máy sleep / treo đúng lúc báo thức, app vẫn reo bù khi máy thức dậy (trong vòng 10 phút).
+
+### 🎨 Giải trí & Tiện ích
+
+12. **📺 Xem YouTube Khi Rê Chuột (`Ctrl+V`)**
+    - Copy link YouTube (video hoặc playlist) rồi bấm `Ctrl+V` lên đồng hồ.
+    - Giữ chuột trên đồng hồ vài giây (viền nháy đỏ báo hiệu) → đồng hồ chuyển thành khung video; rời chuột là video tạm dừng.
+    - Tuỳ chỉnh: kích thước, độ mờ, chất lượng, tốc độ, lặp 1 video / cả danh sách, chuyển bài trước/sau.
+    - Phát trực tuyến bằng **mpv + yt-dlp**, chỉ đệm trong RAM, không ghi file video ra ổ. yt-dlp được tự cập nhật để theo kịp thay đổi của YouTube.
+
+13. **🐱 Thú Cưng Pixel Cat (phím `P`)**: chú mèo pixel động theo trạng thái — gõ phím khi làm việc, cuộn tròn ngủ giờ nghỉ trưa & đêm khuya, nhảy mừng khi sắp tan làm. Nhấp vào mèo để nghe nó nói chuyện.
+
+14. **🤖 Câu Động Viên GenZ bằng AI**
+    - Hỗ trợ **Google Gemini**, **Groq**, **OpenAI**, **OpenRouter** hoặc API tương thích OpenAI tuỳ chỉnh.
+    - Có sẵn kho câu offline khi không có API key / mất mạng. Nhấp vào dòng chữ để đổi câu mới.
+
+15. **🌦️ Thời Tiết Realtime (phím `W`)**: nhiệt độ & tình trạng thời tiết cho các tỉnh thành lớn (Open-Meteo, miễn phí, không cần API key).
+
+16. **📊 Giám Sát CPU & RAM**: đo bằng Win32 API thuần, siêu nhẹ.
+
+17. **🎛️ Tuỳ biến giao diện**
+    - **🔍 Mini Mode (`M`)**: thu gọn dạng capsule, chỉ hiện số giờ.
+    - **🌈 Màu động theo thời gian (`D`)**: màu số giờ đổi theo thời gian còn lại đến giờ tan làm — 🔴 ≥ 8 tiếng, 🟠 ≥ 5 tiếng, 🟡 ≥ 2 tiếng, 🟢 ≥ 1 tiếng, ⚪ < 1 tiếng.
+    - **🧲 Tự làm mờ khi rời chuột (`H`)**, **🖱️ Xuyên chuột (`F8`)**, khoá vị trí, đổi màu chữ, độ trong suốt, cỡ chữ, căn nhanh vị trí.
+    - **🚀 Khởi động cùng Windows**: bật/tắt trong menu chuột phải.
 
 ---
 
 ## ⌨️ Phím Tắt & Thao Tác Nhanh
 
-| Thao Tác | Phím Tắt | Chức Năng |
-| :--- | :--- | :--- |
-| **Kéo Chuột Trái** | `Mouse 1 Drag` | Di chuyển vị trí đồng hồ tới bất kỳ đâu trên màn hình |
-| **Nhấp Đúp Chuột** | `Double Click` | Thu nhỏ / Phóng to (Mini Mode) hoặc Start/Pause (Timer/Stopwatch/Pomodoro) |
-| **Chuột Phải** | `Right Click` | Mở Menu ngữ cảnh đầy đủ chức năng |
-| **Phím `F9`** | `F9` | **Bật / Tắt nhanh Âm thanh tập trung (White Noise / Mưa / Sóng biển)** 🎧 |
-| **Phím `W`** | `W` | **Xem nhanh bảng Dự báo thời tiết Realtime** 🌦️ |
-| **Phím `M`** | `M` | Bật / Tắt chế độ Thu nhỏ tối giản (Mini Mode - chỉ hiện số giờ) |
-| **Phím `D`** | `D` | Bật / Tắt chế độ Tự động đổi màu theo thời gian (Dynamic Color) |
-| **Phím `S`** | `S` | Ẩn / Hiện số tiền lương (Chế độ riêng tư `💸 •••••• đ`) |
-| **Phím `T`** | `T` | Mở nhanh hộp thoại Task trọng tâm hôm nay (Focus MIT) |
-| **Phím `H`** | `H` | Bật / Tắt tự động làm mờ khi rời chuột (Auto-fade/hide) |
-| **Phím `F2`** | `F2` | Chuyển nhanh qua lại giữa các Chế độ (Clock ⇄ Timer ⇄ Target ⇄ Stopwatch ⇄ Pomodoro) |
-| **Phím `F8`** | `F8` | Bật / Tắt chế độ Xuyên thấu chuột (Click-through) |
-| **Phím `Space`** | `Space` | Start / Pause nhanh trong chế độ Timer hoặc Stopwatch |
+> Phím tắt hoạt động khi đồng hồ đang được chọn (focus), riêng `F8` là phím nóng toàn hệ thống.
+
+| Thao Tác | Chức Năng |
+| :--- | :--- |
+| **Kéo chuột trái** | Di chuyển đồng hồ tới bất kỳ đâu (hỗ trợ nhiều màn hình) |
+| **Nhấp đúp** | Start / Pause (Timer, Stopwatch, Pomodoro) hoặc bật/tắt Mini Mode |
+| **Chuột phải** | Mở menu đầy đủ chức năng |
+| **Nhấp đúp dòng lương** | Mở bảng thống kê lương chi tiết |
+| `F2` | Chuyển chế độ: Clock ⇄ Tan làm ⇄ Timer ⇄ Stopwatch ⇄ Pomodoro |
+| `F8` | Bật / Tắt xuyên chuột (Click-through) — dùng được cả khi đang xuyên chuột |
+| `F9` | Bật / Tắt âm thanh tập trung |
+| `Space` | Start / Pause nhanh Timer hoặc Stopwatch |
+| `Ctrl+V` | Dán link YouTube để xem khi rê chuột |
+| `M` | Mini Mode |
+| `D` | Màu động theo thời gian |
+| `S` | Ẩn / Hiện số tiền lương |
+| `T` | Task trọng tâm hôm nay |
+| `W` | Dự báo thời tiết chi tiết |
+| `H` | Tự làm mờ khi rời chuột |
+| `P` | Bật / Tắt mèo Pixel Cat |
 
 ---
 
-## 🚀 Cách Khởi Động
+## 🛠️ Chạy Từ Mã Nguồn (Dành cho Dev)
 
-- **Cách 1 (Khuyên dùng - File EXE độc lập)**: Nhấp đúp chuột trực tiếp vào file **`FloatingClock.exe`** (chạy ngay lập tức, không cần cài môi trường Python).
-- **Cách 2**: Nhấp đúp chuột vào file **`run_clock.bat`** (chạy ẩn ngầm bằng `pythonw`, không hiện cửa sổ đen cmd).
-- **Cách 3**: Chạy lệnh `python floating_clock.py`.
+Yêu cầu: **Windows 10/11**, **Python 3.10+** (có sẵn Tkinter). Không cần thư viện ngoài.
+
+```bash
+python main.py
+```
+
+Hoặc nhấp đúp `run_clock.bat` (tự tìm `pythonw` để chạy ẩn, không hiện cửa sổ cmd).
+
+- Cấu hình lưu tại `clock_config.json` cạnh ứng dụng (đã gitignore). Xem mẫu: `clock_config.example.json`.
+- Lỗi phát sinh được ghi vào `floating_clock_error.log`.
+- Tính năng YouTube cần `mpv.exe` và `yt-dlp.exe` trong `app\bin\` (CI tự tải khi build).
+
+### 📦 Build
+
+```bash
+pip install pyinstaller
+pyinstaller FloatingClock.spec --clean --noconfirm      # → dist\FloatingClock.exe
+```
+
+Bộ cài đặt được build bằng **Inno Setup** từ `installer\installer.iss`.
+Đẩy một tag `v*` lên GitHub, workflow `.github/workflows/build-release.yml` sẽ tự build exe, bộ cài, bản portable và tạo trang Release kèm changelog.
+
+### 📁 Cấu trúc thư mục
+
+```
+app/
+├── core/       # Logic thuần: lương, ngày lễ, âm lịch, Win32, autostart, logger
+├── services/   # Dịch vụ nền: AI, âm thanh, thời tiết, cập nhật, YouTube, mascot
+├── ui/         # Cửa sổ chính, menu chuột phải, các hộp thoại
+├── assets/     # Icon, sprite mèo, âm thanh
+├── config.py   # Đọc / ghi cấu hình
+└── messages.py # Toàn bộ câu chữ hiển thị
+```
