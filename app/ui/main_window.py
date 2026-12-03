@@ -76,7 +76,7 @@ class FloatingClock:
         self.timer_duration = self.config.get("timer_duration", 300)
         self.timer_remaining = self.config.get("timer_remaining", 300)
         self.timer_state = self.config.get("timer_state", "stopped")
-        self.timer_last_tick = time.time()
+        self.timer_last_tick = time.monotonic()
 
         # Stopwatch State
         self.stopwatch_running = False
@@ -89,7 +89,7 @@ class FloatingClock:
         self.pomo_running = False
         self.pomo_stage = "work"
         self.pomo_remaining = self.config.get("pomo_work_min", 25) * 60
-        self.pomo_last_tick = time.time()
+        self.pomo_last_tick = time.monotonic()
         self.pomo_cycle_count = 0
 
         self.last_water_remind_time = time.time()
@@ -1529,7 +1529,7 @@ class FloatingClock:
         if self.timer_remaining <= 0:
             self.timer_remaining = max(1, int(self.timer_duration) or 300)
         self.timer_state = "running"
-        self.timer_last_tick = time.time()
+        self.timer_last_tick = time.monotonic()
         if self.alert_dialog and self.alert_dialog.winfo_exists():
             try:
                 self.alert_dialog.destroy()
@@ -1567,11 +1567,11 @@ class FloatingClock:
     # ---------------- ⏱️ STOPWATCH LOGIC ----------------
     def start_stopwatch(self):
         self.stopwatch_running = True
-        self.stopwatch_start_time = time.time() - self.stopwatch_elapsed
+        self.stopwatch_start_time = time.monotonic() - self.stopwatch_elapsed
 
     def pause_stopwatch(self):
         if self.stopwatch_running:
-            self.stopwatch_elapsed = time.time() - self.stopwatch_start_time
+            self.stopwatch_elapsed = time.monotonic() - self.stopwatch_start_time
             self.stopwatch_running = False
 
     def reset_stopwatch(self):
@@ -1583,7 +1583,7 @@ class FloatingClock:
     def lap_stopwatch(self):
         if not self.stopwatch_running and self.stopwatch_elapsed == 0.0:
             return
-        cur_total = (time.time() - self.stopwatch_start_time) if self.stopwatch_running else self.stopwatch_elapsed
+        cur_total = (time.monotonic() - self.stopwatch_start_time) if self.stopwatch_running else self.stopwatch_elapsed
         lap_time = cur_total - self.stopwatch_last_lap_time
         self.stopwatch_last_lap_time = cur_total
 
@@ -1610,7 +1610,7 @@ class FloatingClock:
     # ---------------- 🍅 POMODORO LOGIC ----------------
     def toggle_pomodoro(self):
         self.pomo_running = not self.pomo_running
-        self.pomo_last_tick = time.time()
+        self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
 
     def reset_pomodoro(self):
@@ -1621,7 +1621,7 @@ class FloatingClock:
             self.pomo_remaining = self.config.get("pomo_break_min", 5) * 60
         else:
             self.pomo_remaining = self.config.get("pomo_long_break_min", 15) * 60
-        self.pomo_last_tick = time.time()
+        self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
 
     def _pomo_cycles(self):
@@ -1655,6 +1655,8 @@ class FloatingClock:
         self.pomo_stage = "work"
         self.pomo_remaining = self.config.get("pomo_work_min", 25) * 60
         self.pomo_running = True
+        # Bắt buộc mốc tick lại: nếu không, thời gian chờ bấm dialog / lúc tạm dừng bị trừ oan vào phiên mới
+        self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
 
     def start_pomodoro_break(self, is_long=False):
@@ -1665,6 +1667,7 @@ class FloatingClock:
             self.pomo_stage = "break"
             self.pomo_remaining = self.config.get("pomo_break_min", 5) * 60
         self.pomo_running = True
+        self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
 
     def trigger_pomodoro_stage_complete(self):
@@ -1696,19 +1699,46 @@ class FloatingClock:
             )
 
     # ---------------- ⏰ ALARMS CHECKER ----------------
+    # Máy sleep / treo lâu: chỉ bù các báo thức lỡ trong tối đa ngần này phút (tránh réo dồn báo thức cũ)
+    ALARM_CATCHUP_MINUTES = 10
+
+    def _due_alarm_minutes(self, now):
+        """
+        Các mốc "HH:MM" cần xét báo thức kể từ lần kiểm tra trước đến phút hiện tại.
+        - Mỗi phút chỉ xét đúng 1 lần (không bắn lại trong cùng phút).
+        - Bị lỡ phút nào (sleep, treo UI, máy lag) thì bù lại, tối đa ALARM_CATCHUP_MINUTES phút.
+        - Lần đầu chạy app: chỉ xét phút hiện tại (không réo báo thức đã qua trước khi mở app).
+        """
+        cur_minute = now.replace(second=0, microsecond=0)
+        last = getattr(self, "_last_alarm_minute", None)
+        if last is not None and cur_minute == last:
+            return []
+        self._last_alarm_minute = cur_minute
+
+        if last is None or cur_minute < last:
+            # Lần đầu, hoặc giờ hệ thống bị chỉnh lùi → chỉ xét phút hiện tại
+            start = cur_minute
+        else:
+            start = max(last + timedelta(minutes=1),
+                        cur_minute - timedelta(minutes=self.ALARM_CATCHUP_MINUTES - 1))
+
+        due = []
+        t = start
+        while t <= cur_minute:
+            due.append(t.strftime("%H:%M"))
+            t += timedelta(minutes=1)
+        return due
+
     def check_alarms(self, now):
-        cur_hm = now.strftime("%H:%M")
-        # Dedup theo (ngày + HH:MM) để không miss sau sleep và không bắn lại trong cùng phút
-        check_key = f"{now.strftime('%Y-%m-%d')} {cur_hm}"
-        if check_key == getattr(self, "_last_alarm_check_key", ""):
+        due_minutes = self._due_alarm_minutes(now)
+        if not due_minutes:
             return
-        self._last_alarm_check_key = check_key
         self.last_alarm_checked_min = now.minute
 
         alarms = self.config.get("alarms", [])
         changed = False
         for alm in list(alarms):
-            if alm.get("enabled", False) and alm.get("time") == cur_hm:
+            if alm.get("enabled", False) and alm.get("time") in due_minutes:
                 self.trigger_alarm_alert(alm)
                 if not alm.get("repeat", True):
                     # One-shot / snooze: gỡ hẳn khỏi list sau khi kêu (tránh phình JSON)
@@ -2133,7 +2163,8 @@ class FloatingClock:
 
     def _tick_timer_and_pomodoro(self):
         """Cập nhật đếm ngược timer/pomodoro ngay cả khi đang xem clock / target time."""
-        now_ts = time.time()
+        # monotonic: không bị nhảy khi Windows đồng bộ lại giờ hệ thống (NTP) hay đổi múi giờ
+        now_ts = time.monotonic()
         if self.timer_state == "running":
             delta = now_ts - self.timer_last_tick
             self.timer_last_tick = now_ts
@@ -2230,7 +2261,7 @@ class FloatingClock:
         self._check_and_resize(time_str, sub_txt)
 
     def _render_stopwatch_mode(self, mascot_prefix):
-        cur_total = (time.time() - self.stopwatch_start_time) if self.stopwatch_running else self.stopwatch_elapsed
+        cur_total = (time.monotonic() - self.stopwatch_start_time) if self.stopwatch_running else self.stopwatch_elapsed
         time_str = self._format_stopwatch_str(cur_total)
         st_icon = "▶" if self.stopwatch_running else ("⏸" if self.stopwatch_elapsed > 0 else "⏹")
         fg_col = "#10B981" if self.stopwatch_running else ("#F59E0B" if self.stopwatch_elapsed > 0 else "#94A3B8")
