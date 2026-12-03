@@ -91,7 +91,9 @@ DEFAULT_CONFIG = {
         "show_daily": True,
         "show_monthly": True,
         "monthly": 15000000,
-        "work_days": 22,
+        "work_days": 22,            # (cũ) chỉ dùng để suy ra work_weekdays cho config đời trước
+        "work_weekdays": [0, 1, 2, 3, 4],   # Lịch đi làm cố định: 0 = T2 ... 6 = CN
+        "day_overrides": {},        # {"YYYY-MM-DD": "off" | "work"} — ngày nghỉ / làm thêm khác lịch
         "work_hours": 8.0,
         "calc_cycle": "calendar_month",  # "calendar_month" hoặc "payday_cycle"
         "hidden": False,
@@ -180,6 +182,14 @@ def load_config():
                 cfg = deep_merge(cfg, data)
                 # Nâng cấp lễ mặc định kiểu cũ (Tết ghi cứng 17/2/2026...) sang lễ Âm lịch tự tính
                 cfg["holidays"], _ = migrate_legacy_holidays(cfg.get("holidays"), HOLIDAYS_DATA)
+                # Config đời trước chưa có Lịch đi làm: suy ra từ số công cũ (> 22 công = có làm thứ 7)
+                saved_sal = data.get("salary") if isinstance(data.get("salary"), dict) else {}
+                if "work_weekdays" not in saved_sal:
+                    try:
+                        old_days = int(saved_sal.get("work_days", 22))
+                    except (TypeError, ValueError):
+                        old_days = 22
+                    cfg["salary"]["work_weekdays"] = [0, 1, 2, 3, 4, 5] if old_days > 22 else [0, 1, 2, 3, 4]
             else:
                 _backup_broken_config()
         except Exception:

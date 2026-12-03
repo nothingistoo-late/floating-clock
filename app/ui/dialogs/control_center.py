@@ -11,6 +11,7 @@ from app.core.autostart import is_start_with_windows, set_start_with_windows
 from app.services.sound_service import sound_mgr
 from app.messages import HOLIDAYS_DATA
 from app.core.holidays import next_occurrence
+from app.core.work_calendar import describe_weekdays, get_salary_period, get_work_weekdays, summarize_days
 from app.core.salary_calculator import get_payday_countdown_info
 
 
@@ -257,8 +258,46 @@ class ControlCenterDialog(tk.Toplevel):
             messagebox.showerror("Lỗi", "Giờ hoặc phút không hợp lệ!", parent=self)
 
     # ---------------- 💸 TAB SALARY ----------------
+    def _make_scrollable(self, tab):
+        """
+        Bọc nội dung tab trong vùng cuộn dọc (Canvas + Scrollbar).
+        Dùng cho tab có nhiều thiết lập hơn chiều cao cố định của dialog — nếu không phần dưới
+        (vd: ô "Bật hiển thị tiền lương" và nút Lưu) bị cắt mất, người dùng không bấm được.
+        :return: frame bên trong để đặt nội dung
+        """
+        bg = tab.cget("bg")
+        canvas = tk.Canvas(tab, bg=bg, highlightthickness=0, bd=0)
+        vsb = ttk.Scrollbar(tab, orient="vertical", command=canvas.yview)
+        inner = tk.Frame(canvas, bg=bg)
+        win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=vsb.set)
+        vsb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        # Nội dung luôn rộng bằng vùng nhìn thấy (chừa chỗ cho thanh cuộn)
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width - 4))
+        inner._scroll_canvas = canvas
+        return inner
+
+    def _enable_wheel_scroll(self, inner):
+        """Lăn chuột ở bất kỳ đâu trong tab đều cuộn (gắn riêng từng widget, không dùng bind_all)."""
+        canvas = getattr(inner, "_scroll_canvas", None)
+        if canvas is None:
+            return
+
+        def _on_wheel(event):
+            canvas.yview_scroll(int(-event.delta / 120) or (-1 if event.delta > 0 else 1), "units")
+            return "break"
+
+        stack = [canvas, inner]
+        while stack:
+            w = stack.pop()
+            w.bind("<MouseWheel>", _on_wheel, add="+")
+            stack.extend(w.winfo_children())
+
     def _setup_salary_tab(self):
-        f = self.tab_salary
+        # Tab nhiều thiết lập nhất → cho cuộn dọc để không bị cắt mất phần dưới
+        f = self._make_scrollable(self.tab_salary)
         sal_cfg = self.app.config.get("salary", {})
         work_cfg = self.app.config.get("work_departure", {})
 
@@ -273,10 +312,18 @@ class ControlCenterDialog(tk.Toplevel):
         self.ent_salary_monthly.insert(0, f"{int(sal_cfg.get('monthly', 15000000)):,}".replace(",", "."))
         self.ent_salary_monthly.grid(row=0, column=1, sticky="w", padx=10, pady=4)
 
-        tk.Label(grid_f, text="Số ngày làm / tháng:", font=("Segoe UI", 9), bg="#151a24", fg="#F8FAFC").grid(row=1, column=0, sticky="w", pady=4)
-        self.ent_sal_days = tk.Entry(grid_f, font=("Segoe UI", 9), width=16, bg="#1e2430", fg="#00FFCC", insertbackground="#fff", relief="flat")
-        self.ent_sal_days.insert(0, str(sal_cfg.get("work_days", 22)))
-        self.ent_sal_days.grid(row=1, column=1, sticky="w", padx=10, pady=4)
+        # Lịch đi làm: thay cho ô "Số ngày làm / tháng" — ngày công lấy theo lịch thật của từng tháng
+        tk.Label(grid_f, text="Lịch đi làm:", font=("Segoe UI", 9), bg="#151a24", fg="#F8FAFC").grid(row=1, column=0, sticky="w", pady=4)
+        cal_box = tk.Frame(grid_f, bg="#151a24")
+        cal_box.grid(row=1, column=1, sticky="w", padx=10, pady=4)
+        self.lbl_work_calendar = tk.Label(cal_box, text="", font=("Segoe UI", 9), bg="#151a24", fg="#00FFCC")
+        self.lbl_work_calendar.pack(side="left")
+        tk.Button(
+            cal_box, text="📆 Lịch & ngày nghỉ...", font=("Segoe UI", 8, "bold"), bg="#047857", fg="#FFFFFF",
+            relief="flat", padx=8, pady=1, cursor="hand2",
+            command=lambda: self.app.open_work_calendar_dialog(on_change=self._on_work_calendar_changed),
+        ).pack(side="left", padx=(8, 0))
+        self._refresh_work_calendar_label()
 
         tk.Label(grid_f, text="Số giờ làm việc / ngày:", font=("Segoe UI", 9), bg="#151a24", fg="#F8FAFC").grid(row=2, column=0, sticky="w", pady=4)
         self.ent_sal_hours = tk.Entry(grid_f, font=("Segoe UI", 9), width=16, bg="#1e2430", fg="#00FFCC", insertbackground="#fff", relief="flat")
@@ -394,9 +441,31 @@ class ControlCenterDialog(tk.Toplevel):
             command=self._save_salary_settings
         )
         btn_save_sal.pack(anchor="w", pady=(4, 0))
+        self._enable_wheel_scroll(f)
 
         self.after(200, self._refresh_salary_preview)
         self.after(2000, self._salary_preview_loop)
+
+    def _refresh_work_calendar_label(self):
+        """Tóm tắt Lịch đi làm: thứ cố định + số ngày công chuẩn / ngày nghỉ của kỳ hiện tại."""
+        try:
+            cfg = self.app.config
+            start, end, label = get_salary_period(datetime.now(), cfg)
+            s = summarize_days(start, end, cfg)
+            txt = f"{describe_weekdays(get_work_weekdays(cfg))} • {label}: {s['standard']} ngày công"
+            if s["off"]:
+                txt += f", nghỉ {s['off']}"
+            if s["extra"]:
+                txt += f", làm thêm {s['extra']}"
+            self.lbl_work_calendar.configure(text=txt)
+        except Exception:
+            self.lbl_work_calendar.configure(text="")
+
+    def _on_work_calendar_changed(self):
+        if not self.winfo_exists():
+            return
+        self._refresh_work_calendar_label()
+        self._refresh_salary_preview()
 
     def _salary_preview_loop(self):
         try:
@@ -441,7 +510,6 @@ class ControlCenterDialog(tk.Toplevel):
     def _save_salary_settings(self):
         try:
             mon = float(self.ent_salary_monthly.get().replace(".", "").replace(",", "").strip())
-            days = int(self.ent_sal_days.get().strip())
             hrs = float(self.ent_sal_hours.get().strip())
             cyc = self.var_sal_cycle.get()
             task_txt = self.ent_focus_task.get().strip()
@@ -464,7 +532,6 @@ class ControlCenterDialog(tk.Toplevel):
 
             self.app.config.setdefault("salary", {})
             self.app.config["salary"]["monthly"] = mon
-            self.app.config["salary"]["work_days"] = days
             self.app.config["salary"]["work_hours"] = hrs
             self.app.config["salary"]["calc_cycle"] = cyc
             self.app.config["salary"]["enabled"] = self.var_sal_enabled.get()
@@ -486,6 +553,7 @@ class ControlCenterDialog(tk.Toplevel):
             self.app.save_config()
             self.app.update_extra_info_visibility()
             self._refresh_salary_preview()
+            self._refresh_work_calendar_label()
             messagebox.showinfo("Thành công", "Đã lưu thiết lập Tiền Lương & Chu kỳ thành công!", parent=self)
         except Exception as e:
             messagebox.showerror("Lỗi", f"Thông số không hợp lệ: {e}", parent=self)

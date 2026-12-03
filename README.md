@@ -44,7 +44,9 @@ App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (c�
 
 6. **💸 Bộ Đếm Tiền Lương Realtime**
    - **Dòng Ngày**: tiền kiếm được hôm nay nhảy theo từng giây. **Dòng Tháng**: tổng tích luỹ từ đầu tháng (hoặc từ ngày lương kỳ trước) + % tháng.
-   - Tuỳ chỉnh lương tháng, số ngày công, số giờ/ngày, giờ nghỉ trưa; tính theo tháng dương lịch hoặc theo kỳ lương.
+   - Tuỳ chỉnh lương tháng, số giờ/ngày, giờ nghỉ trưa; tính theo tháng dương lịch hoặc theo kỳ lương.
+   - **📆 Lịch đi làm**: chọn các thứ đi làm cố định (vd: T2–T6), lịch tháng tự tick sẵn ngày đi làm — **nghỉ ngày nào bấm vào ngày đó** để bỏ tick (bị trừ lương), đi làm thêm (vd: thứ 7) thì bấm để tick thêm. Ngày lễ tự đánh dấu và vẫn có lương.
+     Lương ngày = lương tháng ÷ số ngày đi làm theo lịch của chính tháng / kỳ đó → đi làm đủ lịch thì cuối tháng luôn ra đúng 100% lương. Mở từ tab **💸 Tiền Lương**, bảng thống kê lương hoặc menu chuột phải.
    - **⏰ Tăng ca (OT)**: sau giờ tan làm bấm nút OT → nhập giờ bắt đầu → đếm tiền OT realtime theo hệ số ngày thường / Chủ nhật / ngày lễ.
    - **🧾 BHXH**: ước lượng khoản trích BHXH người lao động, chọn hiển thị Gross hoặc Net trên đồng hồ.
    - **📊 Thống kê chi tiết**: nhấp đúp vào dòng lương để xem bảng Gross / OT / BHXH / Net.

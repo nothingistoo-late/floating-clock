@@ -57,6 +57,10 @@ class ContextMenuBuilder:
                 label="📊  Thống kê chi tiết tiền lương...",
                 command=app.open_salary_stats_dialog
             )
+            menu.add_command(
+                label="📆  Lịch đi làm / Đánh dấu ngày nghỉ...",
+                command=app.open_work_calendar_dialog
+            )
 
         menu.add_command(
             label="🎯  Task trọng tâm hôm nay... [T]",

@@ -111,9 +111,10 @@ class SalaryStatsDialog(tk.Toplevel):
         bottom_row = tk.Frame(f, bg="#11141c")
         bottom_row.pack(fill="x", pady=(4, 0))
 
-        tk.Label(
-            bottom_row, text="💡 Tip: Double-click dòng lương để mở bảng này",
-            font=("Segoe UI", 8, "italic"), bg="#11141c", fg="#64748B"
+        tk.Button(
+            bottom_row, text="📆 Lịch đi làm / Ngày nghỉ...", font=("Segoe UI", 8, "bold"),
+            bg="#047857", fg="#fff", relief="flat", padx=10, pady=4,
+            cursor="hand2", command=self.app.open_work_calendar_dialog
         ).pack(side="left")
 
         tk.Button(
@@ -180,7 +181,10 @@ class SalaryStatsDialog(tk.Toplevel):
         lines = [
             f"Lương tháng:  {_vnd(info.get('monthly', 0))}",
             f"Đơn giá ngày: {_vnd(info.get('daily_rate', 0))}  •  Giờ: {_vnd(info.get('hourly_rate', 0))}/h",
-            f"Chu kỳ:       {info.get('cycle_label', '')}  •  Ngày làm đã qua: {info.get('past_work_days', 0)}",
+            f"Chu kỳ:       {info.get('cycle_label', '')}  •  Ngày công đã qua: {info.get('past_work_days', 0)}"
+            f" / chuẩn {info.get('standard_days', 0)}",
+            f"Ngày nghỉ:    {info.get('period_off_days', 0)} ngày (trừ lương)"
+            f"  •  Làm thêm: {info.get('period_extra_days', 0)} ngày",
             f"Đồng hồ hiện: {disp.upper()}",
             "",
             "── Hôm nay ──",

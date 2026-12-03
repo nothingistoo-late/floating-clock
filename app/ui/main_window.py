@@ -38,6 +38,7 @@ from app.ui.dialogs.update_progress_dialog import UpdateProgressDialog
 from app.ui.dialogs.weather_dialog import WeatherForecastDialog
 from app.ui.dialogs.overtime_start_dialog import OvertimeStartDialog
 from app.ui.dialogs.salary_stats_dialog import SalaryStatsDialog
+from app.ui.dialogs.work_calendar_dialog import WorkCalendarDialog
 from app.ui.dialogs.youtube_link_dialog import YouTubeLinkDialog
 from app.ui.youtube_overlay import YouTubeOverlay
 from app.services.youtube_player import parse_youtube_url
@@ -318,6 +319,21 @@ class FloatingClock:
                 pass
         self._salary_stats_dialog = SalaryStatsDialog(self)
         self._bind_dialog_restore(self._salary_stats_dialog)
+
+    def open_work_calendar_dialog(self, on_change=None):
+        """Lịch đi làm: tick sẵn ngày đi làm, bấm ngày nào để đổi Đi làm ⇄ Nghỉ (tính lương theo đó)."""
+        dlg = getattr(self, "_work_calendar_dialog", None)
+        if dlg:
+            try:
+                if dlg.winfo_exists():
+                    dlg.on_change = on_change or dlg.on_change
+                    dlg.lift()
+                    dlg.focus_force()
+                    return
+            except Exception:
+                pass
+        self._work_calendar_dialog = WorkCalendarDialog(self, on_change=on_change)
+        self._bind_dialog_restore(self._work_calendar_dialog)
 
     def open_overtime_start_dialog(self):
         """Sau tan làm: nhập giờ bắt đầu tăng ca."""
@@ -1830,7 +1846,7 @@ class FloatingClock:
         is_work = bool(self.config.get("target_time_is_work", True))
         today_str = now.strftime("%Y-%m-%d")
         if is_work:
-            # Chủ nhật, ngày lễ, thứ 7 nghỉ (theo work_days khi bật lương) → không có ca, không báo tan làm
+            # Chủ nhật, ngày lễ, thứ 7 nghỉ (theo Lịch đi làm khi bật lương) → không có ca, không báo tan làm
             if not is_scheduled_workday(now, self.config):
                 return
             today_dep, today_tag = self.get_today_departure_info(now)

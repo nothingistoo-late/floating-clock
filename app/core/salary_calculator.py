@@ -5,6 +5,14 @@ Hỗ trợ tăng ca (OT session), BHXH NLĐ ước lượng, gross/net trên đ�
 import calendar
 from datetime import datetime, timedelta
 from app.core.holidays import find_holiday
+from app.core.work_calendar import (
+    STATUS_HOLIDAY,
+    STATUS_OFF,
+    STATUS_WORK,
+    get_day_status,
+    get_salary_period,
+    summarize_days,
+)
 from app.messages import SALARY_TEXTS
 
 
@@ -52,38 +60,18 @@ def is_holiday_date(now, config):
         return False, ""
 
 
-def works_saturday(config):
-    """
-    Thứ 7 có phải ngày làm việc không — quy ước DUY NHẤT dùng chung cho cả lương hôm nay,
-    lũy kế tháng và báo tan làm: work_days > 22 nghĩa là có làm thứ 7.
-    """
-    try:
-        work_days = int(config.get("salary", {}).get("work_days", 22))
-    except Exception:
-        work_days = 22
-    return work_days > 22
-
-
-def is_salary_weekend(now, config):
-    """True nếu hôm nay là ngày nghỉ cuối tuần theo cấu hình lương."""
-    wd = now.weekday()
-    if wd == 6:
-        return True
-    return wd == 5 and not works_saturday(config)
-
-
 def is_scheduled_workday(now, config):
     """
-    Hôm nay có ca làm không (dùng cho báo tan làm).
-    Chủ nhật & ngày lễ: không. Thứ 7: chỉ xét theo work_days khi bật tính lương
-    (khi tắt lương thì giữ hành vi cũ: thứ 7 vẫn có ca theo sat_time).
+    Hôm nay có ca làm không (dùng cho báo tan làm, màu động, đếm ngược tan làm).
+    - Bật tính lương: theo Lịch đi làm (thứ cố định + ngày đánh dấu nghỉ / làm thêm, trừ ngày lễ).
+    - Tắt tính lương: giữ hành vi cũ — Chủ nhật & ngày lễ nghỉ, thứ 7 vẫn có ca theo sat_time.
     """
+    if config.get("salary", {}).get("enabled", False):
+        return get_day_status(now, config) == STATUS_WORK
     if now.weekday() == 6:
         return False
     if is_holiday_date(now, config)[0]:
         return False
-    if now.weekday() == 5 and config.get("salary", {}).get("enabled", False):
-        return works_saturday(config)
     return True
 
 
@@ -172,10 +160,16 @@ def calculate_salary_info(now, config, get_today_departure_func):
     sal_cfg = config.get("salary", {})
 
     monthly = float(sal_cfg.get("monthly", 15000000))
-    work_days = max(1, int(sal_cfg.get("work_days", 22)))
     work_hours = max(1.0, float(sal_cfg.get("work_hours", 8.0)))
 
-    daily_rate = monthly / work_days if work_days > 0 else 0.0
+    # Kỳ lương (tháng dương / chu kỳ ngày lương) & thống kê ngày theo Lịch đi làm
+    period_start, period_end, cycle_label = get_salary_period(now, config)
+    period_sum = summarize_days(period_start, period_end, config)
+    # Lương ngày = lương tháng ÷ số ngày đi làm theo lịch cố định của kỳ này
+    # → đi làm đủ lịch thì cuối kỳ luôn đúng 100%, nghỉ ngày nào trừ đúng ngày đó
+    standard_days = max(1, period_sum["standard"])
+
+    daily_rate = monthly / standard_days
     hourly_rate = daily_rate / work_hours if work_hours > 0 else 0.0
 
     work_cfg = config.get("work_departure", {
@@ -254,59 +248,20 @@ def calculate_salary_info(now, config, get_today_departure_func):
         today_scheduled_hours = work_hours
         today_hourly_rate = hourly_rate
 
-    # Tính lũy kế tháng tới hôm qua
-    cycle_mode = sal_cfg.get("calc_cycle", "calendar_month")
-    try:
-        payday_day = int(config.get("payday_day", 5))
-    except Exception:
-        payday_day = 5
-    past_work_days = 0
-    cycle_label = f"Tháng {now.month}"
-    # Cùng một quy ước thứ 7 cho cả hôm nay lẫn lũy kế (trước đây 2 chỗ lệch nhau: >22 và >=24)
-    last_work_weekday = 5 if works_saturday(config) else 4
-
-    def _count_work_days(d_from, d_to):
-        """Đếm ngày làm từ d_from tới d_to (bao gồm). Ngày lễ trùng ngày làm vẫn tính: nghỉ lễ hưởng lương."""
-        cnt = 0
-        cur = d_from
-        while cur <= d_to:
-            if cur.weekday() <= last_work_weekday:
-                cnt += 1
-            cur += timedelta(days=1)
-        return cnt
-
+    # Lũy kế kỳ lương tới hôm qua: số ngày được tính lương (đi làm + nghỉ lễ), đã trừ ngày đánh dấu nghỉ
     yesterday = now.date() - timedelta(days=1)
-    if cycle_mode == "payday_cycle":
-        try:
-            # Kẹp ngày lương theo số ngày của tháng (vd: lương ngày 31 → tháng 2 là ngày 28/29),
-            # khớp với get_payday_countdown_info
-            max_d_cur = calendar.monthrange(now.year, now.month)[1]
-            payday_this_month = min(max(1, payday_day), max_d_cur)
-            if now.day >= payday_this_month:
-                dt_c_start = datetime(now.year, now.month, payday_this_month).date()
-            else:
-                if now.month == 1:
-                    prev_y = now.year - 1
-                    prev_m = 12
-                else:
-                    prev_y = now.year
-                    prev_m = now.month - 1
-                max_d = calendar.monthrange(prev_y, prev_m)[1]
-                dt_c_start = datetime(prev_y, prev_m, min(max(1, payday_day), max_d)).date()
-
-            past_work_days = _count_work_days(dt_c_start, yesterday)
-            cycle_label = f"Kỳ {dt_c_start.strftime('%d/%m')}"
-        except Exception:
-            cycle_label = "Kỳ Lương"
+    if yesterday >= period_start:
+        past_work_days = summarize_days(period_start, yesterday, config)["paid"]
     else:
-        month_start = now.date().replace(day=1)
-        past_work_days = _count_work_days(month_start, yesterday)
-        cycle_label = f"Tháng {now.month}"
+        past_work_days = 0
 
-    is_weekend = is_salary_weekend(now, config)
+    # Trạng thái hôm nay theo Lịch đi làm
+    today_status = get_day_status(now, config)
+    # "is_weekend" = hôm nay nghỉ không lương (cuối tuần, hoặc ngày đã đánh dấu nghỉ)
+    is_weekend = today_status == STATUS_OFF
     is_holiday, _holiday_name = is_holiday_date(now, config)
     # Ngày lễ trùng ngày làm: nghỉ nhưng vẫn hưởng nguyên lương ngày
-    is_paid_holiday = is_holiday and not is_weekend
+    is_paid_holiday = today_status == STATUS_HOLIDAY
     if is_weekend:
         daily_earned = 0.0
         worked_hours = 0.0
@@ -439,6 +394,14 @@ def calculate_salary_info(now, config, get_today_departure_func):
         "daily_rate": daily_rate,
         "monthly": monthly,
         "past_work_days": past_work_days,
+        # Lịch đi làm của cả kỳ (để hiện "ngày công: đã qua / chuẩn" và số ngày nghỉ bị trừ)
+        "standard_days": period_sum["standard"],
+        "period_paid_days": period_sum["paid"],
+        "period_off_days": period_sum["off"],
+        "period_extra_days": period_sum["extra"],
+        "period_start": period_start,
+        "period_end": period_end,
+        "today_status": today_status,
         "cycle_label": cycle_label,
         "clock_display": clock_display,
         "deduct_bhxh": deduct_bhxh,
