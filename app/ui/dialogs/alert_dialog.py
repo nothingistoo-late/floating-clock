@@ -1,120 +1,67 @@
 """
 Alert Notification Dialog (Alarm, Timer, and Target Time triggers)
+Chấm tròn nhịp đập + tiêu đề lớn, nút Tắt chuông nổi bật; Esc / Enter / Space đều tắt.
 """
 import tkinter as tk
+
 from app.services.sound_service import sound_mgr
+from app.ui import theme
+from app.ui.widgets import RoundedButton, ThemedDialog, aa_circle, label
 
 
-class AlertNotificationDialog(tk.Toplevel):
+class AlertNotificationDialog(ThemedDialog):
     def __init__(self, master, title_text, message_text, on_dismiss=None, on_snooze=None, on_restart=None):
-        real_master = getattr(master, "root", master)
-        super().__init__(real_master)
-        self.withdraw()
-        self.title(title_text)
-        self.attributes("-topmost", True)
-        self.configure(bg="#151922")
-        self.resizable(False, False)
-        self.protocol("WM_DELETE_WINDOW", self.dismiss)
-
+        super().__init__(master, title_text, width=420, close_on_escape=False)
+        self.title_text = title_text
+        self.message_text = message_text
         self.on_dismiss = on_dismiss
         self.on_snooze = on_snooze
         self.on_restart = on_restart
         self.flash_timer = None
-        self.flash_state = False
+        self._pulse = 0
 
-        w, h = 440, 250
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-        x = (sw - w) // 2
-        y = (sh - h) // 2
-        self.geometry(f"{w}x{h}+{x}+{y}")
-
-        container = tk.Frame(self, bg="#151922", padx=20, pady=16)
-        container.pack(fill="both", expand=True)
-
-        lbl_icon = tk.Label(container, text="🔔 ⏰ 🔔", font=("Segoe UI Emoji", 24), bg="#151922", fg="#F59E0B")
-        lbl_icon.pack(pady=(0, 6))
-
-        self.lbl_msg = tk.Label(
-            container,
-            text=message_text,
-            font=("Segoe UI", 12, "bold"),
-            bg="#151922",
-            fg="#F8FAFC",
-            wraplength=400,
-            justify="center"
-        )
-        self.lbl_msg.pack(pady=(0, 16))
-
-        btn_frame = tk.Frame(container, bg="#151922")
-        btn_frame.pack(fill="x", side="bottom")
-
-        btn_dismiss = tk.Button(
-            btn_frame,
-            text="🔕 Tắt chuông",
-            font=("Segoe UI", 10, "bold"),
-            bg="#EF4444",
-            fg="#FFFFFF",
-            activebackground="#DC2626",
-            activeforeground="#FFFFFF",
-            relief="flat",
-            padx=12,
-            pady=8,
-            cursor="hand2",
-            command=self.dismiss
-        )
-        btn_dismiss.pack(side="left", expand=True, fill="x", padx=4)
-
-        if on_snooze:
-            btn_snooze = tk.Button(
-                btn_frame,
-                text="💤 Báo lại 5p",
-                font=("Segoe UI", 10, "bold"),
-                bg="#3B82F6",
-                fg="#FFFFFF",
-                activebackground="#2563EB",
-                activeforeground="#FFFFFF",
-                relief="flat",
-                padx=10,
-                pady=8,
-                cursor="hand2",
-                command=self.snooze
-            )
-            btn_snooze.pack(side="left", expand=True, fill="x", padx=4)
-
-        if on_restart:
-            btn_restart = tk.Button(
-                btn_frame,
-                text="🔄 Lặp lại",
-                font=("Segoe UI", 10, "bold"),
-                bg="#10B981",
-                fg="#FFFFFF",
-                activebackground="#059669",
-                activeforeground="#FFFFFF",
-                relief="flat",
-                padx=10,
-                pady=8,
-                cursor="hand2",
-                command=self.restart
-            )
-            btn_restart.pack(side="left", expand=True, fill="x", padx=4)
-
-        self.bind("<Escape>", lambda e: self.dismiss())
-        self.bind("<Return>", lambda e: self.dismiss())
-        self.bind("<space>", lambda e: self.dismiss())
-
-        self.deiconify()
-
-        # Start visual flash effect
+        self.protocol("WM_DELETE_WINDOW", self.dismiss)
+        for key in ("<Escape>", "<Return>", "<space>"):
+            self.bind(key, lambda e: self.dismiss())
+        self.show()
         self._flash()
+
+    def build(self, body):
+        head = tk.Frame(body, bg=self.p["surface"])
+        head.pack(fill="x")
+        self.dot = tk.Canvas(head, width=22, height=22, bg=self.p["surface"], highlightthickness=0, bd=0)
+        self.dot.pack(side="left", padx=(0, 12))
+        label(head, self.title_text, size=16, weight="bold", kind="display", wraplength=330, justify="left").pack(side="left", anchor="w")
+
+        label(body, self.message_text, size=11, color="text2", wraplength=372, justify="left").pack(anchor="w", pady=(12, 0))
+
+        foot = self.footer()
+        # Nút chính ngoài cùng bên phải (pack side=right theo thứ tự từ phải sang trái)
+        RoundedButton(foot, "Tắt chuông", command=self.dismiss, variant="primary", height=38, width=120).pack(side="right")
+        if self.on_snooze:
+            RoundedButton(foot, "Báo lại 5 phút", command=self.snooze, variant="secondary", height=38).pack(side="right", padx=(0, 8))
+        if self.on_restart:
+            RoundedButton(foot, "Lặp lại", command=self.restart, variant="secondary", height=38).pack(side="right", padx=(0, 8))
+        self._draw_dot()
+
+    # ---- chấm nhịp đập thay cho viền / chữ nhấp nháy ----
+    def _draw_dot(self):
+        try:
+            p = self.p
+            self.dot.delete("all")
+            r_out = 10 if self._pulse % 2 == 0 else 8
+            halo = theme.tint("warn", 0.35)
+            aa_circle(self.dot, 11, 11, r_out, fill=halo)
+            aa_circle(self.dot, 11, 11, 5, fill=p["warn"], under=halo)
+        except Exception:
+            pass
 
     def _flash(self):
         try:
-            self.flash_state = not self.flash_state
-            fg = "#EF4444" if self.flash_state else "#F59E0B"
             if self.winfo_exists():
-                self.lbl_msg.configure(fg=fg)
-                self.flash_timer = self.after(400, self._flash)
+                self._pulse += 1
+                self._draw_dot()
+                self.flash_timer = self.after(450, self._flash)
         except Exception:
             pass
 
@@ -126,41 +73,27 @@ class AlertNotificationDialog(tk.Toplevel):
                 pass
             self.flash_timer = None
 
-    def dismiss(self):
+    def _finish(self, callback):
         sound_mgr.stop_alarm()
         self._cleanup_timer()
-        if self.on_dismiss:
+        if callback:
             try:
-                self.on_dismiss()
+                callback()
             except Exception:
                 pass
         try:
             self.destroy()
         except Exception:
             pass
+
+    def dismiss(self):
+        self._finish(self.on_dismiss)
 
     def snooze(self):
-        sound_mgr.stop_alarm()
-        self._cleanup_timer()
-        if self.on_snooze:
-            try:
-                self.on_snooze()
-            except Exception:
-                pass
-        try:
-            self.destroy()
-        except Exception:
-            pass
+        self._finish(self.on_snooze)
 
     def restart(self):
-        sound_mgr.stop_alarm()
-        self._cleanup_timer()
-        if self.on_restart:
-            try:
-                self.on_restart()
-            except Exception:
-                pass
-        try:
-            self.destroy()
-        except Exception:
-            pass
+        self._finish(self.on_restart)
+
+    def close(self):
+        self.dismiss()

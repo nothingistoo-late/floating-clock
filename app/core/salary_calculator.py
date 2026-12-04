@@ -340,41 +340,41 @@ def calculate_salary_info(now, config, get_today_departure_func):
     pct_month = (month_show / monthly) * 100.0 if monthly > 0 else 0.0
 
     is_hidden = sal_cfg.get("hidden", False)
-    ot_tag = f" • +OT×{ot_mult:g}" if ot_active and ot_earned > 0 else ""
+    ot_tag = f"  ·  tăng ca ×{ot_mult:g}" if ot_active and ot_earned > 0 else ""
 
     if is_hidden:
         daily_str = SALARY_TEXTS["hidden_daily"]
         month_str = SALARY_TEXTS["hidden_month"].format(cycle_label=cycle_label)
     elif is_weekend and not ot_active:
         daily_str = SALARY_TEXTS["weekend"]
-        month_str = f"📅 {cycle_label}: {_fmt_vnd(month_show)} ({pct_month:.1f}%)"
+        month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     elif is_paid_holiday and not ot_active:
         daily_str = SALARY_TEXTS["holiday"].format(daily=_fmt_vnd(daily_show))
-        month_str = f"📅 {cycle_label}: {_fmt_vnd(month_show)} ({pct_month:.1f}%)"
+        month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     elif (is_weekend or is_holiday) and ot_active:
         # Ngày nghỉ đi làm: toàn bộ là tăng ca, không có tiến độ ca thường
-        daily_str = f"💸 Ngày: {_fmt_vnd(daily_show)}{ot_tag} • OT {ot_hours:.2f}h"
-        month_str = f"📅 {cycle_label}: {_fmt_vnd(month_show)} ({pct_month:.1f}%)"
+        daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}{ot_tag}  ·  tăng ca {ot_hours:.2f}h"
+        month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     elif now < dt_start and not ot_active:
         daily_str = SALARY_TEXTS["before_work"].format(start_time=st_str[:5])
-        month_str = f"📅 {cycle_label}: {_fmt_vnd(month_show)} ({pct_month:.1f}%)"
+        month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     elif is_lunch and not ot_active:
         pct_day = (worked_hours / today_scheduled_hours) * 100.0 if today_scheduled_hours > 0 else 0.0
         lunch_txt = SALARY_TEXTS["lunch_break"]
-        daily_str = f"💸 Ngày: {_fmt_vnd(daily_show)} ({pct_day:.1f}%) • {lunch_txt}"
-        month_str = f"📅 {cycle_label}: {_fmt_vnd(month_show)} ({pct_month:.1f}%)"
+        daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}  ·  {pct_day:.0f}%  ·  {lunch_txt}"
+        month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     elif now >= dt_end:
         pct_day = 100.0 if not is_weekend else 0.0
         after_txt = SALARY_TEXTS["after_work"]
         if ot_active:
-            daily_str = f"💸 Ngày: {_fmt_vnd(daily_show)}{ot_tag} • OT {ot_hours:.2f}h"
+            daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}{ot_tag}  ·  tăng ca {ot_hours:.2f}h"
         else:
-            daily_str = f"💸 Ngày: {_fmt_vnd(daily_show)} ({pct_day:.0f}%) • {after_txt}"
-        month_str = f"📅 {cycle_label}: {_fmt_vnd(month_show)} ({pct_month:.1f}%)"
+            daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}  ·  {after_txt}"
+        month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     else:
         pct_day = (worked_hours / today_scheduled_hours) * 100.0 if today_scheduled_hours > 0 else 0.0
-        daily_str = f"💸 Ngày: {_fmt_vnd(daily_show)} ({pct_day:.1f}%) • {worked_hours:.2f}h / {today_scheduled_hours:g}h{ot_tag}"
-        month_str = f"📅 {cycle_label}: {_fmt_vnd(month_show)} ({pct_month:.1f}%)"
+        daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}  ·  {pct_day:.0f}%{ot_tag}"
+        month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
 
     return {
         "daily_earned": daily_earned,

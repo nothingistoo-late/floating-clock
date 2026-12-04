@@ -21,6 +21,7 @@ from app.core.win32_utils import (
     hide_from_taskbar,
     is_click_through_active,
     is_window_visible_win32,
+    raise_topmost_noactivate,
     set_click_through,
 )
 from app.services.ai_service import AIManager
@@ -39,6 +40,8 @@ from app.ui.dialogs.weather_dialog import WeatherForecastDialog
 from app.ui.dialogs.overtime_start_dialog import OvertimeStartDialog
 from app.ui.dialogs.salary_stats_dialog import SalaryStatsDialog
 from app.ui.dialogs.work_calendar_dialog import WorkCalendarDialog
+from app.ui import theme
+from app.ui.widgets import RoundedButton, TabularText
 from app.ui.dialogs.youtube_link_dialog import YouTubeLinkDialog
 from app.ui.youtube_overlay import YouTubeOverlay
 from app.services.youtube_player import parse_youtube_url
@@ -55,6 +58,8 @@ class FloatingClock:
         self.config = load_config()
 
         sound_mgr.sound_enabled = self.config.get("sound_enabled", True)
+        # Bộ quy chuẩn giao diện (Sáng mềm / Than chì) — cửa sổ đã chuyển sang theme mới tự vẽ lại khi đổi
+        theme.init(self.config, save_callback=self.save_config, root=self.root)
         self.weather_mgr = WeatherManager(self.config)
         self.focus_sound_mgr = FocusSoundManager(self.config)
         self.ai_mgr = AIManager(self.config)
@@ -147,9 +152,9 @@ class FloatingClock:
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.attributes("-alpha", self.config.get("opacity", 0.90))
-        self.root.configure(bg=self.config.get("border_color", "#2a3447"))
-
         self._build_ui()
+        # Đổi Sáng / Tối → tô lại đồng hồ ngay
+        self._theme_token = theme.subscribe(self._on_theme_changed)
         self.setup_bindings()
         self.adjust_size_and_position(initial=True)
 
@@ -285,19 +290,14 @@ class FloatingClock:
 
     def get_dynamic_color_by_seconds(self, remaining_sec, is_elapsed=False):
         if not self.config.get("dynamic_time_color", True):
-            return self.config.get("text_color", "#00FFCC")
+            return self._clock_text_color()
 
+        # Ngưỡng > 6h / > 3h / >= 2h / >= 1h — bảng màu đọc rõ trên cả nền sáng lẫn tối
         hrs = max(0.0, float(remaining_sec) / 3600.0)
-        if hrs > 6.0:
-            return "#EF4444"
-        elif hrs > 3.0:
-            return "#F97316"
-        elif hrs >= 2.0:
-            return "#FBBF24"
-        elif hrs >= 1.0:
-            return "#10B981"
-        else:
-            return "#FFFFFF"
+        for i, (limit, color) in enumerate(theme.time_colors()):
+            if (hrs > limit) if i < 2 else (hrs >= limit):
+                return color
+        return theme.palette()["text"]
 
     def calculate_salary_info(self, now):
         return calculate_salary_info(now, self.config, self.get_today_departure_info)
@@ -439,12 +439,9 @@ class FloatingClock:
         if ot_active:
             hrs = s_info.get("ot_hours", 0)
             mult = s_info.get("ot_multiplier_used", 1)
-            self.ot_btn.configure(
-                text=f"⏱ Đang tăng ca {hrs:.2f}h ×{mult:g}…",
-                fg="#F59E0B",
-            )
+            self.ot_btn.configure(text=f"Đang tăng ca {hrs:.2f}h ×{mult:g}", fg=theme.palette()["warn"])
         else:
-            self.ot_btn.configure(text="⏱ Bắt đầu tăng ca", fg="#FBBF24")
+            self.ot_btn.configure(text="Bắt đầu tăng ca  ›", fg=theme.palette()["warn"])
         # Pack sau dòng lương tháng nếu có, không thì sau daily
         if not self.ot_btn.winfo_manager():
             self.ot_btn.pack(anchor="center", pady=(1, 0))
@@ -690,6 +687,30 @@ class FloatingClock:
             self.root.attributes("-topmost", True)
         except Exception:
             pass
+        self._raise_dialogs_above_clock()
+
+    def _raise_dialogs_above_clock(self):
+        """
+        Đưa các cửa sổ con topmost đang hiện (Bảng điều khiển, hộp thoại...) lên TRÊN đồng hồ.
+        Windows xếp các cửa sổ topmost theo thứ tự ai gọi sau thì nằm trên, nên mỗi lần đồng hồ
+        tự ép topmost là nó đè lên hộp thoại → phải kéo hộp thoại lên lại.
+        Dùng `wm stackorder` (dưới → trên) để giữ nguyên thứ tự giữa các hộp thoại với nhau;
+        SWP_NOACTIVATE nên không cướp focus bàn phím.
+        """
+        try:
+            # splitlist trả về Tcl object (không phải str) → ép str để so sánh / nametowidget được
+            names = [str(n) for n in self.root.tk.splitlist(self.root.tk.call("wm", "stackorder", "."))]
+        except Exception:
+            return
+        for name in names:
+            if name == ".":
+                continue
+            try:
+                win = self.root.nametowidget(name)
+                if win.winfo_viewable() and bool(int(win.attributes("-topmost"))):
+                    raise_topmost_noactivate(win)
+            except Exception:
+                pass
 
     def _set_window_alpha(self, alpha):
         try:
@@ -799,191 +820,124 @@ class FloatingClock:
         self.adjust_size_and_position(initial=False)
 
     def _build_ui(self):
-        self.frame = tk.Frame(
-            self.root,
-            bg=self.config.get("bg_color", "#0f131a"),
-            padx=16,
-            pady=4,
-            highlightbackground=self.config.get("border_color", "#2a3447"),
-            highlightthickness=1
-        )
+        """Dựng các thành phần của đồng hồ nổi. Màu & font gán ở apply_clock_theme() (đổi sáng/tối là tô lại)."""
+        self.frame = tk.Frame(self.root, padx=18, pady=6, highlightthickness=0)
         self.frame.pack(fill="both", expand=True)
 
-        self.sub_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Segoe UI", 8, "bold"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#94A3B8"
-        )
+        self.sub_label = tk.Label(self.frame, text="")
         if self.config.get("show_sublabel", True) and not self.config.get("mini_mode", False):
-            self.sub_label.pack(anchor="center", pady=(0, 1))
+            self.sub_label.pack(anchor="center", pady=(2, 0))
 
-        self.main_row = tk.Frame(self.frame, bg=self.config.get("bg_color", "#0f131a"))
+        self.main_row = tk.Frame(self.frame)
         self.main_row.pack(anchor="center")
 
-        self.mascot_label = tk.Label(
-            self.main_row,
-            bg=self.config.get("bg_color", "#0f131a"),
-            cursor="hand2"
-        )
+        self.mascot_label = tk.Label(self.main_row, cursor="hand2")
         if self.config.get("show_mascot", True) and not self.config.get("mini_mode", False):
             self.mascot_label.pack(side="left", padx=(0, 6))
 
-        self.time_label = tk.Label(
-            self.main_row,
-            text="00:00:00",
-            font=("Consolas", self.config.get("font_size", 20), "bold"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg=self.config.get("text_color", "#00FFCC")
-        )
+        # Số giờ: chữ số rộng đều → không rung mỗi giây dù font Be Vietnam Pro có số tỉ lệ
+        self.time_label = TabularText(self.main_row, text="00:00:00", font=self._time_font())
         self.time_label.pack(side="left")
 
         # Cập nhật sprite ban đầu cho bé mèo
         self.update_mascot_sprite(force=True)
 
-        # Pomodoro Control Bar (chỉ hiển thị khi đang ở chế độ Pomodoro)
-        self.pomo_ctrl_frame = tk.Frame(
-            self.frame,
-            bg=self.config.get("bg_color", "#0f131a")
-        )
-        btn_font = ("Segoe UI", 8, "bold")
-        self.btn_pomo_toggle = tk.Button(
-            self.pomo_ctrl_frame,
-            text="▶ Bắt đầu",
-            font=btn_font,
-            bg="#059669",
-            fg="#FFFFFF",
-            activebackground="#10B981",
-            activeforeground="#FFFFFF",
-            bd=0,
-            padx=7,
-            pady=2,
-            relief="flat",
-            cursor="hand2",
-            command=self.toggle_pomodoro
-        )
+        # Thanh điều khiển Pomodoro (chỉ hiện ở chế độ Pomodoro)
+        self.pomo_ctrl_frame = tk.Frame(self.frame)
+        self.btn_pomo_toggle = RoundedButton(self.pomo_ctrl_frame, "Bắt đầu", command=self.toggle_pomodoro,
+                                             variant="primary", height=26, font_size=9, radius=8)
         self.btn_pomo_toggle.pack(side="left", padx=2)
-
-        self.btn_pomo_reset = tk.Button(
-            self.pomo_ctrl_frame,
-            text="🔄 Đặt lại",
-            font=btn_font,
-            bg="#1E293B",
-            fg="#94A3B8",
-            activebackground="#334155",
-            activeforeground="#F8FAFC",
-            bd=0,
-            padx=6,
-            pady=2,
-            relief="flat",
-            cursor="hand2",
-            command=self.reset_pomodoro
-        )
+        self.btn_pomo_reset = RoundedButton(self.pomo_ctrl_frame, "Đặt lại", command=self.reset_pomodoro,
+                                            variant="secondary", height=26, font_size=9, radius=8)
         self.btn_pomo_reset.pack(side="left", padx=2)
-
-        self.btn_pomo_skip = tk.Button(
-            self.pomo_ctrl_frame,
-            text="⏭ Bỏ qua",
-            font=btn_font,
-            bg="#1E293B",
-            fg="#94A3B8",
-            activebackground="#334155",
-            activeforeground="#F8FAFC",
-            bd=0,
-            padx=6,
-            pady=2,
-            relief="flat",
-            cursor="hand2",
-            command=self.skip_pomodoro_stage
-        )
+        self.btn_pomo_skip = RoundedButton(self.pomo_ctrl_frame, "Bỏ qua", command=self.skip_pomodoro_stage,
+                                           variant="secondary", height=26, font_size=9, radius=8)
         self.btn_pomo_skip.pack(side="left", padx=2)
-
         if self.current_mode == "pomodoro" and not self.config.get("mini_mode", False):
-            self.pomo_ctrl_frame.pack(anchor="center", pady=(2, 2))
+            self.pomo_ctrl_frame.pack(anchor="center", pady=(4, 2))
 
-        self.date_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Segoe UI", 8),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#64748B"
-        )
+        self.date_label = tk.Label(self.frame, text="")
         if self.config.get("show_date", True) and not self.config.get("mini_mode", False):
-            self.date_label.pack(anchor="center", pady=(1, 0))
+            self.date_label.pack(anchor="center", pady=(0, 2))
 
-        self.quote_label = tk.Label(
-            self.frame,
-            text=self.current_quote,
-            font=("Segoe UI", 8, "italic"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#FCD34D",
-            cursor="hand2"
-        )
+        self.quote_label = tk.Label(self.frame, text=self.current_quote, cursor="hand2")
         if self.config.get("show_quote", True) and not self.config.get("mini_mode", False):
             self.quote_label.pack(anchor="center", pady=(2, 0))
 
-        self.salary_daily_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Consolas", 8, "bold"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#34D399",
-            cursor="hand2",
-        )
-
-        self.salary_month_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Consolas", 8, "bold"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#38BDF8",
-            cursor="hand2",
-        )
-
+        self.salary_daily_label = tk.Label(self.frame, text="", cursor="hand2")
+        self.salary_month_label = tk.Label(self.frame, text="", cursor="hand2")
         # Nút bắt đầu / đang tăng ca (chỉ hiện sau tan làm)
-        self.ot_btn = tk.Label(
-            self.frame,
-            text="⏱ Bắt đầu tăng ca",
-            font=("Segoe UI", 8, "bold"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#FBBF24",
-            cursor="hand2",
-        )
+        self.ot_btn = tk.Label(self.frame, text="Bắt đầu tăng ca", cursor="hand2")
+        self.task_label = tk.Label(self.frame, text="")
+        self.sys_info_label = tk.Label(self.frame, text="")
+        self.weather_label = tk.Label(self.frame, text="")
+        self.sound_status_label = tk.Label(self.frame, text="")
 
-        self.task_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Segoe UI", 8, "bold"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#F472B6"
-        )
-
-        self.sys_info_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Consolas", 8),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#94A3B8"
-        )
-
-        self.weather_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Segoe UI", 8),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#38BDF8"
-        )
-
-        self.sound_status_label = tk.Label(
-            self.frame,
-            text="",
-            font=("Segoe UI", 8, "italic"),
-            bg=self.config.get("bg_color", "#0f131a"),
-            fg="#A78BFA"
-        )
-
+        self.apply_clock_theme()
         self.update_extra_info_visibility()
+
+    def _time_font(self):
+        return theme.font(self.root, int(self.config.get("font_size", 20)) + 4, "bold", "display")
+
+    def _clock_text_color(self):
+        """Màu số giờ khi không dùng màu động: màu người dùng tự chọn, không thì màu chữ của giao diện."""
+        return self.config.get("clock_text_color") or theme.palette()["text"]
+
+    def apply_clock_theme(self):
+        """Tô màu + font toàn bộ đồng hồ theo giao diện Sáng / Tối hiện tại."""
+        p = theme.palette()
+        f = lambda size, weight="normal": theme.font(self.root, size, weight)
+        bg = p["surface"]
+        self.root.configure(bg=bg)
+        self.frame.configure(bg=bg)
+        self.main_row.configure(bg=bg)
+        self.pomo_ctrl_frame.configure(bg=bg)
+        self.mascot_label.configure(bg=bg)
+        self.time_label.configure(bg=bg, fg=self._clock_text_color(), font=self._time_font())
+        roles = (
+            (self.sub_label, 9, "bold", "text3"),
+            (self.date_label, 9, "normal", "text3"),
+            (self.quote_label, 9, "normal", "text2"),
+            (self.salary_daily_label, 10, "bold", "success"),
+            (self.salary_month_label, 10, "normal", "text"),
+            (self.ot_btn, 9, "bold", "warn"),
+            (self.task_label, 10, "bold", "accent"),
+            (self.sys_info_label, 9, "normal", "text3"),
+            (self.weather_label, 9, "normal", "text2"),
+            (self.sound_status_label, 9, "normal", "text2"),
+        )
+        for w, size, weight, color in roles:
+            w.configure(bg=bg, fg=p[color], font=f(size, weight))
+        for btn in (self.btn_pomo_toggle, self.btn_pomo_reset, self.btn_pomo_skip):
+            btn.restyle(bg=bg)
+        self._apply_window_corners()
+
+    def _apply_window_corners(self):
+        """Bo góc + viền mảnh cho viên đồng hồ (DWM Windows 11; Windows 10 giữ góc vuông)."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+            self.root.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+            pref = ctypes.c_int(2)  # DWMWCP_ROUND
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 33, ctypes.byref(pref), 4)
+            # Màu viền DWM theo giao diện (COLORREF = 0x00BBGGRR)
+            hexcol = theme.palette()["border_strong" if theme.is_dark() else "border"].lstrip("#")
+            r, g, b = int(hexcol[0:2], 16), int(hexcol[2:4], 16), int(hexcol[4:6], 16)
+            border = ctypes.c_uint(r | (g << 8) | (b << 16))
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 34, ctypes.byref(border), 4)  # DWMWA_BORDER_COLOR
+        except Exception:
+            pass
+
+    def _on_theme_changed(self):
+        """Đổi Sáng / Tối: tô lại đồng hồ (các hộp thoại tự vẽ lại theo theme)."""
+        try:
+            self.apply_clock_theme()
+            self._update_pomo_ctrl_ui()
+            self._last_sec_rendered = None
+            self.adjust_size_and_position(initial=False)
+        except Exception:
+            log_exception_throttled(source="ThemeChange")
 
     def update_date_visibility(self):
         if self.config.get("mini_mode", False):
@@ -1123,12 +1077,11 @@ class FloatingClock:
 
         if self.focus_sound_mgr.is_playing:
             snd_info = self.focus_sound_mgr.SOUND_TYPES.get(self.focus_sound_mgr.current_sound, {})
-            icon = snd_info.get("icon", "🎧")
             title_txt = self.focus_sound_mgr.current_title or snd_info.get("name", "Âm thanh tập trung")
             # Cắt ngắn nếu tiêu đề quá dài
             if len(title_txt) > 28:
                 title_txt = title_txt[:25] + "..."
-            self.sound_status_label.configure(text=f"Playing: {icon} {title_txt}")
+            self.sound_status_label.configure(text=f"Đang phát: {title_txt}")
             self.sound_status_label.pack(anchor="center", pady=(1, 0))
         else:
             self.sound_status_label.pack_forget()
@@ -1252,24 +1205,18 @@ class FloatingClock:
             bubble.overrideredirect(True)
             bubble.attributes("-topmost", True)
             bubble.attributes("-alpha", 0.95)
-            bubble.configure(bg="#0f172a")
+            pal = theme.palette()
+            bubble.configure(bg=pal["surface"])
 
-            frame = tk.Frame(
-                bubble,
-                bg="#1e2430",
-                padx=8,
-                pady=4,
-                highlightbackground="#38BDF8",
-                highlightthickness=1
-            )
+            frame = tk.Frame(bubble, bg=pal["surface"], padx=12, pady=6)
             frame.pack(fill="both", expand=True)
 
             lbl = tk.Label(
                 frame,
                 text=text,
-                font=("Segoe UI", 8, "bold"),
-                bg="#1e2430",
-                fg="#F8FAFC"
+                font=theme.font(bubble, 10, "bold"),
+                bg=pal["surface"],
+                fg=pal["text"]
             )
             lbl.pack()
 
@@ -1290,6 +1237,7 @@ class FloatingClock:
             bubble.deiconify()
             self._mascot_bubble = bubble
             bubble.after(0, lambda: hide_from_taskbar(bubble))
+            bubble.after(0, lambda: theme.round_corners(bubble))
 
             # Tự động đóng bong bóng thoại sau 3.0 giây (hủy bỏ timer cũ nếu người dùng click liên tiếp)
             self._bubble_timer = self.root.after(3000, self._close_mascot_bubble)
@@ -1487,7 +1435,7 @@ class FloatingClock:
                     self._ctrl_dialog.focus_force()
                     if initial_tab is not None:
                         try:
-                            self._ctrl_dialog.notebook.select(initial_tab)
+                            self._ctrl_dialog.select_page(initial_tab)
                         except Exception:
                             pass
                     return
@@ -1667,9 +1615,9 @@ class FloatingClock:
             return
         self._last_pomo_btn_running = self.pomo_running
         if self.pomo_running:
-            self.btn_pomo_toggle.configure(text="⏸ Tạm dừng", bg="#DC2626", activebackground="#EF4444")
+            self.btn_pomo_toggle.configure_button(text="Tạm dừng", variant="secondary")
         else:
-            self.btn_pomo_toggle.configure(text="▶ Bắt đầu", bg="#059669", activebackground="#10B981")
+            self.btn_pomo_toggle.configure_button(text="Bắt đầu", variant="primary")
 
     def start_pomodoro_work(self):
         self.pomo_stage = "work"
@@ -2007,6 +1955,8 @@ class FloatingClock:
                 pass
             if need_remap:
                 force_topmost(self.root)
+            # Ép topmost ở trên đẩy đồng hồ lên đầu → kéo các hộp thoại đang mở lên lại, kẻo đồng hồ đè lên
+            self._raise_dialogs_above_clock()
 
             if restore_alpha:
                 self._sync_autohide_alpha()
@@ -2096,19 +2046,19 @@ class FloatingClock:
                         t_txt = self.config.get("focus_task", {}).get("text", "")
                         if t_txt:
                             display_t = (t_txt[:30] + "...") if len(t_txt) > 33 else t_txt
-                            self.task_label.configure(text=f"🎯 {display_t}")
+                            self.task_label.configure(text=f"Việc chính: {display_t}")
 
                     # Realtime Win32 CPU & RAM monitor
                     if self.config.get("show_sys_monitor", False):
                         cpu_val = get_cpu_usage_percent()
                         ram_val = get_ram_usage_percent()
-                        self.sys_info_label.configure(text=f"⚡ CPU: {cpu_val}%  •  RAM: {ram_val}%")
+                        self.sys_info_label.configure(text=f"CPU {cpu_val}%  ·  RAM {ram_val}%")
 
             # Cập nhật trạng thái thú cưng Pixel Cat
             self.update_mascot_sprite()
 
-            mascot = self.config.get("mascot", "🚀")
-            mascot_prefix = f"{mascot} " if mascot else ""
+            # Giao diện không dùng emoji: bỏ tiền tố linh vật (🚀, ☕...) ở dòng phụ
+            mascot_prefix = ""
 
             if self.current_mode == "clock":
                 self._render_clock_mode(now, mascot_prefix)
@@ -2123,13 +2073,16 @@ class FloatingClock:
 
             if sound_mgr.is_ringing():
                 self.flash_step += 1
-                fl_color = "#EF4444" if self.flash_step % 2 == 0 else "#F59E0B"
+                pal = theme.palette()
+                fl_color = pal["danger"] if self.flash_step % 2 == 0 else pal["warn"]
                 self.frame.configure(highlightbackground=fl_color, highlightthickness=2)
             elif (yt_prog := self.youtube.hover_progress()) is not None:
                 # Đang giữ chuột chờ chuyển sang YouTube: viền nhấp nháy đỏ, càng gần lúc chuyển càng nháy nhanh
                 self.frame.configure(highlightbackground=self.youtube.blink_color(yt_prog), highlightthickness=2)
             else:
-                self.frame.configure(highlightbackground=self.config.get("border_color", "#2a3447"), highlightthickness=1)
+                # Viền thường do DWM vẽ (bo góc) — khung Tk không cần viền riêng
+                if int(self.frame.cget("highlightthickness")) != 0:
+                    self.frame.configure(highlightthickness=0)
         except Exception:
             # Không nuốt lỗi im lặng nữa: ghi log (giới hạn 1 lần/phút cho mỗi lỗi để không phình file)
             log_exception_throttled(source="UpdateLoop")
@@ -2165,22 +2118,22 @@ class FloatingClock:
                 rem_sec = (dt_dep - now).total_seconds()
                 fg_col = self.get_dynamic_color_by_seconds(rem_sec)
             except Exception:
-                fg_col = self.config.get("text_color", "#00FFCC")
+                fg_col = self._clock_text_color()
         else:
-            fg_col = self.config.get("text_color", "#00FFCC")
+            fg_col = self._clock_text_color()
 
         self.time_label.configure(text=time_str, fg=fg_col)
 
         next_alm = self._get_next_upcoming_alarm(now)
         if next_alm:
-            sub_txt = f"{mascot_prefix}🕒 CLOCK  •  ⏰ {next_alm.get('time', '')}"
+            sub_txt = f"{mascot_prefix}ĐỒNG HỒ  ·  BÁO THỨC {next_alm.get('time', '')}"
         else:
-            sub_txt = f"{mascot_prefix}🕒 CLOCK"
+            sub_txt = f"{mascot_prefix}ĐỒNG HỒ"
 
-        self.sub_label.configure(text=sub_txt, fg="#94A3B8")
+        self.sub_label.configure(text=sub_txt, fg=theme.palette()["text3"])
 
         if self.config.get("show_date", True) and not self.config.get("mini_mode", False):
-            vn_days = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ Nhật"]
+            vn_days = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]
             date_str = f"{vn_days[now.weekday()]}, {now.strftime('%d/%m/%Y')}"
             self.date_label.configure(text=date_str)
 
@@ -2213,26 +2166,27 @@ class FloatingClock:
         s = rem % 60
         time_str = f"{h:02d}:{m:02d}:{s:02d}" if h > 0 else f"{m:02d}:{s:02d}"
 
+        pal = theme.palette()
         if self.timer_state == "running":
-            state_icon = "▶"
+            state_txt = "ĐANG CHẠY"
             if self.timer_remaining <= self.TIMER_WARNING_SEC:
                 # 10 giây cuối: nháy đỏ / vàng mỗi nửa giây để cảnh báo sắp hết giờ
-                fg_col = "#EF4444" if int(time.monotonic() * 2) % 2 == 0 else "#FBBF24"
+                fg_col = pal["danger"] if int(time.monotonic() * 2) % 2 == 0 else pal["warn"]
             elif self.config.get("dynamic_time_color", True):
                 fg_col = self.get_dynamic_color_by_seconds(self.timer_remaining)
             else:
-                fg_col = self.config.get("text_color", "#00FFCC")
+                fg_col = self._clock_text_color()
         elif self.timer_state == "paused":
-            state_icon = "⏸"
-            fg_col = "#F59E0B"
+            state_txt = "TẠM DỪNG"
+            fg_col = pal["warn"]
         else:
-            state_icon = "⏹"
-            fg_col = "#94A3B8"
+            state_txt = "SẴN SÀNG"
+            fg_col = pal["text3"]
 
         self.time_label.configure(text=time_str, fg=fg_col)
         dur_m = self.timer_duration // 60
-        sub_txt = f"{mascot_prefix}⏳ TIMER [{state_icon}] ({dur_m}m)"
-        self.sub_label.configure(text=sub_txt, fg="#38BDF8")
+        sub_txt = f"{mascot_prefix}ĐẾM NGƯỢC {dur_m} PHÚT  ·  {state_txt}"
+        self.sub_label.configure(text=sub_txt, fg=pal["text3"])
         self._check_and_resize(time_str, sub_txt)
 
     def _get_next_upcoming_alarm(self, now):
@@ -2262,11 +2216,11 @@ class FloatingClock:
             # Chủ nhật / ngày lễ / thứ 7 nghỉ: không có ca → không đếm ngược tới giờ tan làm "ảo"
             if not is_scheduled_workday(now, self.config):
                 _is_hol, hol_name = is_holiday_date(now, self.config)
-                time_str = "🌴 NGHỈ"
-                self.time_label.configure(text=time_str, fg="#10B981")
+                time_str = "NGHỈ"
+                self.time_label.configure(text=time_str, fg=theme.palette()["success"])
                 reason = hol_name if _is_hol else today_tag
-                sub_txt = f"{mascot_prefix}🎯 HÔM NAY NGHỈ ({reason})"
-                self.sub_label.configure(text=sub_txt, fg="#F59E0B")
+                sub_txt = f"{mascot_prefix}HÔM NAY NGHỈ  ·  {reason.upper()}"
+                self.sub_label.configure(text=sub_txt, fg=theme.palette()["text3"])
                 self._check_and_resize(time_str, sub_txt)
                 return
         else:
@@ -2279,9 +2233,9 @@ class FloatingClock:
             tgt_dt = datetime.strptime(f"{today_str} {norm_tgt}", "%Y-%m-%d %H:%M:%S")
             diff = (tgt_dt - now).total_seconds()
             if diff <= 0:
-                time_str = "🎉 00:00:00"
-                fg_col = "#10B981"
-                pct_str = " (100%)"
+                time_str = "00:00:00"
+                fg_col = theme.palette()["success"]
+                pct_str = "  ·  100%"
             else:
                 rem = int(math.ceil(diff))
                 h = rem // 3600
@@ -2290,27 +2244,28 @@ class FloatingClock:
                 time_str = f"{h:02d}:{m:02d}:{s:02d}" if h > 0 else f"{m:02d}:{s:02d}"
                 fg_col = self.get_dynamic_color_by_seconds(diff)
                 pct, _, _ = self.calculate_workday_progress(now)
-                pct_str = f" • {pct:.0f}%" if self.config.get("show_progress", True) else ""
+                pct_str = f"  ·  {pct:.0f}%" if self.config.get("show_progress", True) else ""
         except Exception:
             time_str = "--:--"
-            fg_col = self.config.get("text_color", "#00FFCC")
+            fg_col = self._clock_text_color()
             pct_str = ""
 
         self.time_label.configure(text=time_str, fg=fg_col)
-        sub_txt = f"{mascot_prefix}🎯 {lbl.upper()} ({tgt_str[:5]}){pct_str}"
-        self.sub_label.configure(text=sub_txt, fg="#F59E0B")
+        sub_txt = f"{mascot_prefix}{lbl.upper()}  ·  {tgt_str[:5]}{pct_str}"
+        self.sub_label.configure(text=sub_txt, fg=theme.palette()["text3"])
         self._check_and_resize(time_str, sub_txt)
 
     def _render_stopwatch_mode(self, mascot_prefix):
         cur_total = (time.monotonic() - self.stopwatch_start_time) if self.stopwatch_running else self.stopwatch_elapsed
         time_str = self._format_stopwatch_str(cur_total)
-        st_icon = "▶" if self.stopwatch_running else ("⏸" if self.stopwatch_elapsed > 0 else "⏹")
-        fg_col = "#10B981" if self.stopwatch_running else ("#F59E0B" if self.stopwatch_elapsed > 0 else "#94A3B8")
+        pal = theme.palette()
+        st_txt = "ĐANG CHẠY" if self.stopwatch_running else ("TẠM DỪNG" if self.stopwatch_elapsed > 0 else "SẴN SÀNG")
+        fg_col = pal["text"] if self.stopwatch_running else (pal["warn"] if self.stopwatch_elapsed > 0 else pal["text3"])
 
         self.time_label.configure(text=time_str, fg=fg_col)
         laps_cnt = len(self.stopwatch_laps)
-        sub_txt = f"{mascot_prefix}⏱️ STOPWATCH [{st_icon}] (Laps: {laps_cnt})"
-        self.sub_label.configure(text=sub_txt, fg="#10B981")
+        sub_txt = f"{mascot_prefix}BẤM GIỜ  ·  {st_txt}" + (f"  ·  {laps_cnt} VÒNG" if laps_cnt else "")
+        self.sub_label.configure(text=sub_txt, fg=pal["text3"])
         self._check_and_resize(time_str, sub_txt)
 
     def _render_pomodoro_mode(self, mascot_prefix):
@@ -2320,23 +2275,20 @@ class FloatingClock:
         s = rem % 60
         time_str = f"{m:02d}:{s:02d}"
 
+        pal = theme.palette()
         if self.pomo_stage == "work":
-            st_text = "FOCUS"
-            fg_col = "#EF4444" if self.pomo_running else "#F87171"
-            sub_col = "#EF4444"
+            st_text, role = "TẬP TRUNG", "danger"
         elif self.pomo_stage == "break":
-            st_text = "SHORT BREAK"
-            fg_col = "#10B981" if self.pomo_running else "#34D399"
-            sub_col = "#10B981"
+            st_text, role = "NGHỈ NGẮN", "success"
         else:
-            st_text = "LONG BREAK"
-            fg_col = "#38BDF8" if self.pomo_running else "#60A5FA"
-            sub_col = "#38BDF8"
+            st_text, role = "NGHỈ DÀI", "accent"
+        # Đang chạy: màu đậm của giai đoạn; tạm dừng: nhạt bớt
+        fg_col = pal[role] if self.pomo_running else theme.blend(pal[role], pal["surface"], 0.55)
 
-        st_icon = "▶" if self.pomo_running else "⏸"
         self.time_label.configure(text=time_str, fg=fg_col)
-        sub_txt = f"{mascot_prefix}🍅 {st_text} #{self.pomo_cycle_count + 1} [{st_icon}]"
-        self.sub_label.configure(text=sub_txt, fg=sub_col)
+        state_txt = "" if self.pomo_running else "  ·  TẠM DỪNG"
+        sub_txt = f"{mascot_prefix}POMODORO #{self.pomo_cycle_count + 1}  ·  {st_text}{state_txt}"
+        self.sub_label.configure(text=sub_txt, fg=pal["text3"])
 
         if getattr(self, "_last_pomo_btn_running", None) != self.pomo_running:
             self._update_pomo_ctrl_ui()
@@ -2401,15 +2353,17 @@ class FloatingClock:
                 self.root.geometry(f"{req_w}x{req_h}+{x}+{y}")
 
     def set_text_color(self, color_hex):
-        self.config["text_color"] = color_hex
-        self.config["dynamic_time_color"] = False
-        self.time_label.configure(fg=color_hex)
+        """Màu số giờ cố định. color_hex rỗng / None = dùng màu chữ của giao diện Sáng / Tối."""
+        self.config["clock_text_color"] = color_hex or ""
+        if color_hex:
+            self.config["dynamic_time_color"] = False
+        self.time_label.configure(fg=self._clock_text_color())
         self.save_config()
 
     def pick_custom_color(self):
         col = None
         try:
-            col = colorchooser.askcolor(color=self.config["text_color"], title="Chọn màu chữ")[1]
+            col = colorchooser.askcolor(color=self._clock_text_color(), title="Chọn màu chữ")[1]
         finally:
             # askcolor trên Windows hay làm cửa sổ overrideredirect biến mất sau khi đóng
             self.root.after(50, self.ensure_window_visible)
@@ -2423,7 +2377,7 @@ class FloatingClock:
 
     def set_font_size(self, size_int):
         self.config["font_size"] = size_int
-        self.time_label.configure(font=("Consolas", size_int, "bold"))
+        self.time_label.configure(font=self._time_font())
         self.adjust_size_and_position(initial=False)
         self.save_config()
 

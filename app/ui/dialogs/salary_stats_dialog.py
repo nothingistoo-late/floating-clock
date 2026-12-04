@@ -1,134 +1,117 @@
 """
-Dialog thống kê chi tiết tiền lương (gross / OT / BHXH / net)
+Dialog thống kê chi tiết tiền lương (gross / OT / BHXH / net) — tự cập nhật mỗi giây.
 """
 import tkinter as tk
-from tkinter import messagebox
 from datetime import datetime
+from tkinter import messagebox
 
-from app.core.salary_calculator import (
-    calculate_salary_info,
-    clear_ot_session,
-    set_ot_start,
-)
+from app.core.salary_calculator import calculate_salary_info, clear_ot_session, set_ot_start
+from app.ui.widgets import RoundedButton, Segmented, ThemedDialog, ToggleSwitch, entry, label
 
 
 def _vnd(n):
-    return f"{int(n):,} đ".replace(",", ".")
+    return f"{int(round(n)):,} đ".replace(",", ".")
 
 
-class SalaryStatsDialog(tk.Toplevel):
+DETAIL_ROWS = [
+    ("rate", "Đơn giá"),
+    ("hours", "Giờ làm hôm nay"),
+    ("shift", "Lương ca hôm nay"),
+    ("ot", "Tăng ca"),
+    ("bhxh_day", "Trừ BHXH hôm nay"),
+    ("bhxh_period", "Trừ BHXH cả kỳ"),
+    ("days", "Ngày công"),
+]
+
+
+class SalaryStatsDialog(ThemedDialog):
     def __init__(self, master_app):
-        super().__init__(master_app.root)
-        self.withdraw()
+        super().__init__(master_app, "Thống kê tiền lương", width=540)
         self.app = master_app
-        self.title("💸 Thống kê tiền lương")
-        self.attributes("-topmost", True)
-        self.configure(bg="#11141c")
-        self.resizable(False, False)
-
-        w, h = 470, 560
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-        self.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
-
-        self._poll_id = None
-
-        f = tk.Frame(self, bg="#11141c", padx=16, pady=12)
-        f.pack(fill="both", expand=True)
-
-        tk.Label(
-            f, text="💸 THỐNG KÊ TIỀN LƯƠNG CHI TIẾT",
-            font=("Segoe UI", 11, "bold"), bg="#11141c", fg="#10B981"
-        ).pack(anchor="w", pady=(0, 6))
-
-        self.body = tk.Label(
-            f, text="", font=("Consolas", 9), bg="#11141c", fg="#E2E8F0",
-            justify="left", anchor="nw"
-        )
-        self.body.pack(fill="both", expand=True, pady=(0, 6))
-
-        # Tùy chọn khấu trừ BHXH & chế độ hiển thị đồng hồ
         sal = self.app.config.get("salary", {})
-        cfg_f = tk.LabelFrame(
-            f, text="⚙️ Thiết lập hiển thị & Khấu trừ NET", font=("Segoe UI", 9, "bold"),
-            bg="#11141c", fg="#38BDF8", padx=8, pady=6
-        )
-        cfg_f.pack(fill="x", pady=(0, 6))
-
         self.var_deduct_bhxh = tk.BooleanVar(value=sal.get("deduct_bhxh", True))
-        self.cb_bhxh = tk.Checkbutton(
-            cfg_f, text=f"Trừ BHXH người lao động ({float(sal.get('bhxh_rate_pct', 10.5)):g}%) để tính NET",
-            variable=self.var_deduct_bhxh, command=self._on_toggle_bhxh,
-            font=("Segoe UI", 8, "bold"), bg="#11141c", fg="#38BDF8",
-            selectcolor="#1e2430", activebackground="#11141c", cursor="hand2"
-        )
-        self.cb_bhxh.pack(anchor="w")
-
-        disp_row = tk.Frame(cfg_f, bg="#11141c")
-        disp_row.pack(fill="x", pady=(3, 0))
-        tk.Label(disp_row, text="Đồng hồ hiện:", font=("Segoe UI", 8), bg="#11141c", fg="#94A3B8").pack(side="left")
         self.var_clock_disp = tk.StringVar(value=sal.get("clock_display", "gross"))
-        tk.Radiobutton(
-            disp_row, text="GROSS", variable=self.var_clock_disp, value="gross",
-            command=self._on_change_clock_disp, font=("Segoe UI", 8, "bold"),
-            bg="#11141c", fg="#34D399", selectcolor="#1e2430", activebackground="#11141c", cursor="hand2"
-        ).pack(side="left", padx=(8, 10))
-        tk.Radiobutton(
-            disp_row, text="NET (sau trừ)", variable=self.var_clock_disp, value="net",
-            command=self._on_change_clock_disp, font=("Segoe UI", 8, "bold"),
-            bg="#11141c", fg="#38BDF8", selectcolor="#1e2430", activebackground="#11141c", cursor="hand2"
-        ).pack(side="left")
-
-        # Sửa giờ OT nhanh
-        ot_f = tk.LabelFrame(
-            f, text="⏱ Tăng ca hôm nay", font=("Segoe UI", 9, "bold"),
-            bg="#11141c", fg="#FBBF24", padx=8, pady=6
-        )
-        ot_f.pack(fill="x", pady=(0, 6))
-
-        row = tk.Frame(ot_f, bg="#11141c")
-        row.pack(fill="x")
-        tk.Label(row, text="Giờ bắt đầu:", font=("Segoe UI", 8),
-                 bg="#11141c", fg="#F8FAFC").pack(side="left")
-        self.ent_ot = tk.Entry(
-            row, font=("Consolas", 10), width=8, bg="#1e2430", fg="#FBBF24",
-            insertbackground="#fff", relief="flat", justify="center"
-        )
-        self.ent_ot.pack(side="left", padx=6, ipady=2)
-
-        tk.Button(
-            row, text="Áp dụng", font=("Segoe UI", 8, "bold"),
-            bg="#D97706", fg="#fff", relief="flat", padx=8, pady=2,
-            cursor="hand2", command=self._apply_ot
-        ).pack(side="left", padx=4)
-
-        tk.Button(
-            row, text="Dừng OT", font=("Segoe UI", 8),
-            bg="#334155", fg="#fff", relief="flat", padx=8, pady=2,
-            cursor="hand2", command=self._stop_ot
-        ).pack(side="left")
-
-        bottom_row = tk.Frame(f, bg="#11141c")
-        bottom_row.pack(fill="x", pady=(4, 0))
-
-        tk.Button(
-            bottom_row, text="📆 Lịch đi làm / Ngày nghỉ...", font=("Segoe UI", 8, "bold"),
-            bg="#047857", fg="#fff", relief="flat", padx=10, pady=4,
-            cursor="hand2", command=self.app.open_work_calendar_dialog
-        ).pack(side="left")
-
-        tk.Button(
-            bottom_row, text="Đóng", font=("Segoe UI", 9),
-            bg="#334155", fg="#fff", relief="flat", padx=14, pady=4,
-            cursor="hand2", command=self.destroy
-        ).pack(side="right")
-
+        self._poll_id = None
+        self._ot_text = ""
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.show()
         self.refresh()
-        self.deiconify()
-        self.lift()
         self._schedule_poll()
 
+    # ================= Dựng =================
+    def build(self, body):
+        p = self.p
+        self.lbl_title = label(body, "Thống kê tiền lương", size=16, weight="bold", kind="display")
+        self.lbl_title.pack(anchor="w")
+        self.lbl_sub = label(body, "", size=10, color="text2")
+        self.lbl_sub.pack(anchor="w", pady=(2, 0))
+
+        # --- 2 ô số tiền lớn ---
+        tiles = tk.Frame(body, bg=p["surface"])
+        tiles.pack(fill="x", pady=(16, 0))
+        tiles.grid_columnconfigure(0, weight=1, uniform="t")
+        tiles.grid_columnconfigure(1, weight=1, uniform="t")
+        self.tile = {}
+        for col, key in enumerate(("day", "period")):
+            box = tk.Frame(tiles, bg=p["surface2"], padx=16, pady=14)
+            box.grid(row=0, column=col, sticky="nsew", padx=(0, 6) if col == 0 else (6, 0))
+            cap = label(box, "", size=10, color="text2", bg=p["surface2"])
+            cap.pack(anchor="w")
+            big = label(box, "", size=20, weight="bold", kind="display", bg=p["surface2"])
+            big.pack(anchor="w", pady=(2, 0))
+            small = label(box, "", size=9, color="text3", bg=p["surface2"])
+            small.pack(anchor="w")
+            self.tile[key] = (cap, big, small)
+
+        # --- Chi tiết ---
+        det = tk.Frame(body, bg=p["surface"])
+        det.pack(fill="x", pady=(14, 0))
+        det.grid_columnconfigure(1, weight=1)
+        self.detail = {}
+        for r, (key, name) in enumerate(DETAIL_ROWS):
+            label(det, name, size=10, color="text2").grid(row=r, column=0, sticky="w", pady=4)
+            v = label(det, "", size=10, weight="bold", anchor="e", justify="right")
+            v.grid(row=r, column=1, sticky="e", pady=4)
+            self.detail[key] = v
+            if r < len(DETAIL_ROWS) - 1:
+                tk.Frame(det, bg=p["border"], height=1).grid(row=r, column=0, columnspan=2, sticky="sew")
+
+        # --- Thiết lập hiển thị ---
+        opts = tk.Frame(body, bg=p["surface"])
+        opts.pack(fill="x", pady=(16, 0))
+        rate = float(self.app.config.get("salary", {}).get("bhxh_rate_pct", 10.5))
+        ToggleSwitch(opts, f"Trừ BHXH ({rate:g}%) khi tính Net", variable=self.var_deduct_bhxh,
+                     command=self._on_toggle_bhxh).pack(side="left")
+        Segmented(opts, [("gross", "Gross"), ("net", "Net")], self.var_clock_disp,
+                  command=self._on_change_clock_disp, height=32).pack(side="right")
+        label(opts, "Đồng hồ hiện", size=10, color="text2").pack(side="right", padx=(0, 8))
+
+        # --- Tăng ca ---
+        ot = tk.Frame(body, bg=p["surface"])
+        ot.pack(fill="x", pady=(14, 0))
+        label(ot, "Tăng ca hôm nay từ", size=10, color="text2").pack(side="left")
+        self.ent_ot = entry(ot, width=7, size=11, justify="center")
+        self.ent_ot.pack(side="left", padx=(10, 8))
+        if self._ot_text:
+            self.ent_ot.insert(0, self._ot_text)
+        RoundedButton(ot, "Áp dụng", command=self._apply_ot, variant="secondary", height=34).pack(side="left")
+        RoundedButton(ot, "Dừng tăng ca", command=self._stop_ot, variant="ghost", height=34).pack(side="left", padx=(4, 0))
+
+        foot = self.footer()
+        RoundedButton(foot, "Đóng", command=self._on_close, variant="secondary", height=36).pack(side="right")
+        RoundedButton(foot, "Lịch đi làm / ngày nghỉ", command=self.app.open_work_calendar_dialog,
+                      variant="ghost", height=36).pack(side="left")
+
+    def get_state(self):
+        return self.ent_ot.get()
+
+    def set_state(self, state):
+        if state:
+            self.ent_ot.delete(0, "end")
+            self.ent_ot.insert(0, state)
+        self.refresh()
+
+    # ================= Cập nhật số liệu =================
     def _schedule_poll(self):
         try:
             if self.winfo_exists():
@@ -145,115 +128,98 @@ class SalaryStatsDialog(tk.Toplevel):
                 pass
         self.destroy()
 
-    def _on_toggle_bhxh(self):
-        self.app.config.setdefault("salary", {})
-        self.app.config["salary"]["deduct_bhxh"] = self.var_deduct_bhxh.get()
+    def close(self):
+        self._on_close()
+
+    def _notify_app(self):
         self.app.save_config()
         self.refresh()
         if hasattr(self.app, "update_extra_info_visibility"):
             self.app.update_extra_info_visibility()
+
+    def _on_toggle_bhxh(self):
+        self.app.config.setdefault("salary", {})["deduct_bhxh"] = self.var_deduct_bhxh.get()
+        self._notify_app()
 
     def _on_change_clock_disp(self):
-        self.app.config.setdefault("salary", {})
-        self.app.config["salary"]["clock_display"] = self.var_clock_disp.get()
-        self.app.save_config()
-        self.refresh()
-        if hasattr(self.app, "update_extra_info_visibility"):
-            self.app.update_extra_info_visibility()
+        self.app.config.setdefault("salary", {})["clock_display"] = self.var_clock_disp.get()
+        self._notify_app()
 
     def refresh(self):
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
         now = datetime.now()
         info = calculate_salary_info(now, self.app.config, self.app.get_today_departure_info)
         if not info:
-            self.body.configure(text="Bật đếm lương trong Cài đặt để xem thống kê. (´・ω・`)")
+            self.lbl_sub.configure(text="Bật đếm lương trong Bảng điều khiển để xem thống kê (´・ω・`)")
             return
-
+        p = self.p
         sal = self.app.config.get("salary", {})
-        # Đồng bộ trạng thái giao diện nếu có thay đổi từ cấu hình ngoài
-        cur_deduct = bool(sal.get("deduct_bhxh", True))
-        if self.var_deduct_bhxh.get() != cur_deduct:
-            self.var_deduct_bhxh.set(cur_deduct)
-        cur_disp = sal.get("clock_display", "gross")
-        if self.var_clock_disp.get() != cur_disp:
-            self.var_clock_disp.set(cur_disp)
+        if self.var_deduct_bhxh.get() != bool(sal.get("deduct_bhxh", True)):
+            self.var_deduct_bhxh.set(bool(sal.get("deduct_bhxh", True)))
+        if self.var_clock_disp.get() != sal.get("clock_display", "gross"):
+            self.var_clock_disp.set(sal.get("clock_display", "gross"))
 
-        disp = info.get("clock_display", "gross")
-        lines = [
-            f"Lương tháng:  {_vnd(info.get('monthly', 0))}",
-            f"Đơn giá ngày: {_vnd(info.get('daily_rate', 0))}  •  Giờ: {_vnd(info.get('hourly_rate', 0))}/h",
-            f"Chu kỳ:       {info.get('cycle_label', '')}  •  Ngày công đã qua: {info.get('past_work_days', 0)}"
-            f" / chuẩn {info.get('standard_days', 0)}",
-            f"Ngày nghỉ:    {info.get('period_off_days', 0)} ngày (trừ lương)"
-            f"  •  Làm thêm: {info.get('period_extra_days', 0)} ngày",
-            f"Đồng hồ hiện: {disp.upper()}",
-            "",
-            "── Hôm nay ──",
-            f"Giờ làm ca:   {info.get('worked_hours', 0):.2f}h / {info.get('today_scheduled_hours', 0):g}h",
-            f"Lương ca:     {_vnd(info.get('daily_earned', 0))}",
-        ]
+        self.lbl_sub.configure(
+            text=f"{info.get('cycle_label', '')}  ·  lương tháng {_vnd(info.get('monthly', 0))}"
+        )
+        net = info.get("deduct_bhxh")
+        cap, big, small = self.tile["day"]
+        cap.configure(text="Hôm nay")
+        big.configure(text=_vnd(info.get("daily_gross", 0)))
+        small.configure(text=f"Net {_vnd(info.get('daily_net', 0))}" if net else "Chưa trừ BHXH")
+        cap, big, small = self.tile["period"]
+        cap.configure(text=info.get("cycle_label", "Kỳ này"))
+        big.configure(text=_vnd(info.get("month_gross", 0)))
+        small.configure(text=f"Net {_vnd(info.get('month_net', 0))}" if net else "Chưa trừ BHXH")
 
+        d = self.detail
+        d["rate"].configure(text=f"{_vnd(info.get('daily_rate', 0))} / ngày  ·  {_vnd(info.get('hourly_rate', 0))} / giờ")
+        d["hours"].configure(text=f"{info.get('worked_hours', 0):.2f} / {info.get('today_scheduled_hours', 0):g} giờ")
+        d["shift"].configure(text=_vnd(info.get("daily_earned", 0)))
         if info.get("ot_active"):
-            lines.append(
-                f"OT từ {info.get('ot_start_display', '?')} → now: "
-                f"{info.get('ot_hours', 0):.2f}h ×{info.get('ot_multiplier_used', 1):g} "
-                f"({info.get('ot_kind', '')})"
-            )
-            lines.append(f"Tiền OT:      {_vnd(info.get('ot_earned', 0))}")
-            if not self.ent_ot.get().strip():
-                self.ent_ot.delete(0, "end")
-                self.ent_ot.insert(0, info.get("ot_start_display", ""))
+            d["ot"].configure(
+                text=f"từ {info.get('ot_start_display', '?')}  ·  {info.get('ot_hours', 0):.2f}h ×{info.get('ot_multiplier_used', 1):g}"
+                     f"  =  {_vnd(info.get('ot_earned', 0))}",
+                fg=p["warn"])
         else:
-            lines.append("OT:           chưa bắt đầu")
-            if not self.ent_ot.get().strip():
-                # Ngày nghỉ / lễ: gợi ý giờ hiện tại; ngày làm: gợi ý giờ tan ca
-                if info.get("is_weekend") or info.get("is_holiday"):
-                    suggest = now.strftime("%H:%M")
-                else:
-                    suggest = info.get("dt_end_display", "")
-                if suggest:
-                    self.ent_ot.delete(0, "end")
-                    self.ent_ot.insert(0, suggest)
-
-        lines.append(f"GROSS ngày:   {_vnd(info.get('daily_gross', 0))}")
-        if info.get("deduct_bhxh"):
-            lines.append(f"Trừ BHXH:    -{_vnd(info.get('bhxh_daily', 0))} ({info.get('bhxh_rate_pct', 10.5):g}%)")
+            d["ot"].configure(text="chưa bắt đầu", fg=p["text3"])
+        if net:
+            d["bhxh_day"].configure(text=f"−{_vnd(info.get('bhxh_daily', 0))}", fg=p["text"])
+            d["bhxh_period"].configure(text=f"−{_vnd(info.get('bhxh_month', 0))}  (cả tháng ~{_vnd(info.get('bhxh_month_full', 0))})", fg=p["text"])
         else:
-            lines.append("Trừ BHXH:     Tắt (chưa trừ)")
+            d["bhxh_day"].configure(text="tắt", fg=p["text3"])
+            d["bhxh_period"].configure(text="tắt", fg=p["text3"])
+        days_txt = f"{info.get('past_work_days', 0)} đã qua / chuẩn {info.get('standard_days', 0)}"
+        if info.get("period_off_days"):
+            days_txt += f"  ·  nghỉ {info.get('period_off_days')}"
+        if info.get("period_extra_days"):
+            days_txt += f"  ·  làm thêm {info.get('period_extra_days')}"
+        d["days"].configure(text=days_txt)
 
-        lines.extend([
-            f"NET ngày:     {_vnd(info.get('daily_net', 0))}",
-            "",
-            f"── {info.get('cycle_label', 'Tháng')} ──",
-            f"GROSS:        {_vnd(info.get('month_gross', 0))}",
-        ])
-
-        if info.get("deduct_bhxh"):
-            lines.append(
-                f"Trừ BHXH:    -{_vnd(info.get('bhxh_month', 0))} "
-                f"(ước tính kỳ • full ~{_vnd(info.get('bhxh_month_full', 0))})"
-            )
-        else:
-            lines.append("Trừ BHXH:     Tắt (chưa trừ)")
-
-        lines.append(f"NET:          {_vnd(info.get('month_net', 0))}")
-
-        self.body.configure(text="\n".join(lines))
+        # Gợi ý giờ tăng ca khi ô đang trống
+        if not self.ent_ot.get().strip():
+            if info.get("ot_active"):
+                suggest = info.get("ot_start_display", "")
+            elif info.get("is_weekend") or info.get("is_holiday"):
+                suggest = now.strftime("%H:%M")
+            else:
+                suggest = info.get("dt_end_display", "")
+            if suggest:
+                self.ent_ot.insert(0, suggest)
 
     def _apply_ot(self):
         raw = self.ent_ot.get().strip()
         try:
             set_ot_start(self.app.config, raw, datetime.now())
-            self.app.save_config()
-            self.refresh()
-            if hasattr(self.app, "update_extra_info_visibility"):
-                self.app.update_extra_info_visibility()
+            self._notify_app()
         except Exception as e:
             messagebox.showerror("Lỗi", str(e), parent=self)
 
     def _stop_ot(self):
         clear_ot_session(self.app.config)
-        self.app.save_config()
         self.ent_ot.delete(0, "end")
-        self.refresh()
-        if hasattr(self.app, "update_extra_info_visibility"):
-            self.app.update_extra_info_visibility()
+        self._notify_app()

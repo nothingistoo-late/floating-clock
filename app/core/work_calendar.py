@@ -55,19 +55,13 @@ def get_work_weekdays(config):
 
 
 def set_work_weekdays(config, weekdays):
-    """Đổi lịch cố định hằng tuần; bỏ các đánh dấu ngày giờ đã trùng lịch mới (không còn ý nghĩa)."""
+    """
+    Đổi lịch cố định hằng tuần.
+    GIỮ NGUYÊN các đánh dấu từng ngày: đánh dấu trùng lịch mới thì vô hại, còn nếu xóa đi
+    thì lỡ tick rồi bỏ tick 1 thứ (vd: CN) là mất luôn các ngày "làm thêm" đã đánh dấu trước đó.
+    """
     sal = config.setdefault("salary", {})
     sal["work_weekdays"] = sorted({int(d) for d in weekdays if 0 <= int(d) <= 6})
-    cleaned = {}
-    for key, val in get_day_overrides(config).items():
-        try:
-            planned = date.fromisoformat(key).weekday() in sal["work_weekdays"]
-        except (TypeError, ValueError):
-            continue
-        default = STATUS_WORK if planned else STATUS_OFF
-        if val != default:
-            cleaned[key] = val
-    sal["day_overrides"] = cleaned
 
 
 def describe_weekdays(weekdays):
@@ -141,11 +135,32 @@ def toggle_day(config, day):
     return new_status
 
 
+def reset_range(config, start, end):
+    """Xóa mọi đánh dấu trong khoảng [start, end] → quay về lịch cố định."""
+    start, end = _as_date(start), _as_date(end)
+    sal = config.setdefault("salary", {})
+    keep = {}
+    for key, val in get_day_overrides(config).items():
+        try:
+            d = date.fromisoformat(key)
+        except (TypeError, ValueError):
+            continue
+        if not (start <= d <= end):
+            keep[key] = val
+    sal["day_overrides"] = keep
+
+
 def reset_month(config, year, month):
     """Xóa mọi đánh dấu trong tháng → quay về lịch cố định."""
-    sal = config.setdefault("salary", {})
-    prefix = f"{year:04d}-{month:02d}-"
-    sal["day_overrides"] = {k: v for k, v in get_day_overrides(config).items() if not k.startswith(prefix)}
+    last = calendar.monthrange(year, month)[1]
+    reset_range(config, date(year, month, 1), date(year, month, last))
+
+
+def adjacent_period(period_start, period_end, config, step):
+    """Kỳ lương liền trước (step=-1) / liền sau (step=1) của kỳ [period_start, period_end]."""
+    if step < 0:
+        return get_salary_period(_as_date(period_start) - timedelta(days=1), config)
+    return get_salary_period(_as_date(period_end) + timedelta(days=1), config)
 
 
 def get_salary_period(day, config):

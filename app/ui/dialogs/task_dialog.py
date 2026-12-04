@@ -1,86 +1,45 @@
 """
-Quick Task Dialog (Focus MIT)
+Quick Task Dialog (Focus MIT) — 1 mục tiêu quan trọng nhất trong ngày hiển thị cạnh đồng hồ.
 """
 import tkinter as tk
 
+from app.ui.widgets import RoundedButton, ThemedDialog, ToggleSwitch, entry, header
 
-class QuickTaskDialog(tk.Toplevel):
+
+class QuickTaskDialog(ThemedDialog):
     def __init__(self, master_app):
-        super().__init__(master_app.root)
-        self.withdraw()
+        super().__init__(master_app, "Việc quan trọng hôm nay", width=460)
         self.app = master_app
-        self.title("🎯 Mục Tiêu Quan Trọng Trong Ngày (Focus MIT)")
-        self.attributes("-topmost", True)
-        self.configure(bg="#11141c")
-        self.resizable(False, False)
-
-        w, h = 460, 220
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-        x = (sw - w) // 2
-        y = (sh - h) // 2
-        self.geometry(f"{w}x{h}+{x}+{y}")
-
-        f = tk.Frame(self, bg="#11141c", padx=16, pady=14)
-        f.pack(fill="both", expand=True)
-
-        tk.Label(f, text="🎯 TASK QUAN TRỌNG NHẤT HÔM NAY", font=("Segoe UI", 11, "bold"), bg="#11141c", fg="#38BDF8").pack(anchor="w", pady=(0, 4))
-        tk.Label(f, text="Giữ 1 mục tiêu duy nhất hiển thị cạnh đồng hồ để chống xao nhãng.", font=("Segoe UI", 8), bg="#11141c", fg="#94A3B8").pack(anchor="w", pady=(0, 10))
-
-        self.ent_task = tk.Entry(f, font=("Segoe UI", 10), bg="#1e2430", fg="#F8FAFC", insertbackground="#fff", relief="flat", highlightthickness=1, highlightbackground="#334155")
-        self.ent_task.pack(fill="x", pady=(0, 8), ipady=4)
-        curr_task = self.app.config.get("focus_task", {}).get("text", "")
-        self.ent_task.insert(0, curr_task)
-        self.ent_task.focus_set()
-
-        self.var_enable = tk.BooleanVar(value=self.app.config.get("focus_task", {}).get("enabled", True))
-        chk = tk.Checkbutton(
-            f,
-            text="Hiển thị Task này trên đồng hồ",
-            variable=self.var_enable,
-            font=("Segoe UI", 9),
-            bg="#11141c",
-            fg="#FCD34D",
-            selectcolor="#1e2430",
-            activebackground="#11141c",
-            activeforeground="#FCD34D"
-        )
-        chk.pack(anchor="w", pady=(0, 10))
-
-        btn_box = tk.Frame(f, bg="#11141c")
-        btn_box.pack(fill="x")
-
-        btn_save = tk.Button(
-            btn_box,
-            text="💾 Lưu Task",
-            font=("Segoe UI", 9, "bold"),
-            bg="#2563EB",
-            fg="#FFFFFF",
-            relief="flat",
-            padx=14,
-            pady=5,
-            cursor="hand2",
-            command=self.save_task
-        )
-        btn_save.pack(side="left", padx=(0, 6))
-
-        btn_clear = tk.Button(
-            btn_box,
-            text="🗑️ Xóa / Hoàn thành",
-            font=("Segoe UI", 9),
-            bg="#334155",
-            fg="#FFFFFF",
-            relief="flat",
-            padx=10,
-            pady=5,
-            cursor="hand2",
-            command=self.clear_task
-        )
-        btn_clear.pack(side="left")
-
+        task_cfg = self.app.config.get("focus_task", {})
+        self._text = task_cfg.get("text", "")
+        self.var_enable = tk.BooleanVar(value=task_cfg.get("enabled", True))
         self.bind("<Return>", lambda e: self.save_task())
-        self.bind("<Escape>", lambda e: self.destroy())
-        self.deiconify()
+        self.show(focus_widget=None)
+        try:
+            self.ent_task.focus_set()
+            self.ent_task.icursor("end")
+        except Exception:
+            pass
+
+    def build(self, body):
+        header(body, "Việc quan trọng nhất hôm nay",
+               "Giữ đúng 1 mục tiêu hiển thị cạnh đồng hồ để không bị xao nhãng.", wrap=410).pack(fill="x")
+        self.ent_task = entry(body, width=44, size=11)
+        self.ent_task.pack(fill="x", pady=(16, 10))
+        self.ent_task.insert(0, self._text)
+        ToggleSwitch(body, "Hiện việc này trên đồng hồ", variable=self.var_enable).pack(anchor="w")
+
+        foot = self.footer()
+        RoundedButton(foot, "Lưu", command=self.save_task, variant="primary", width=96, height=38).pack(side="right")
+        RoundedButton(foot, "Xoá / Hoàn thành", command=self.clear_task, variant="ghost", height=38).pack(side="right", padx=(0, 6))
+
+    def get_state(self):
+        return self.ent_task.get()
+
+    def set_state(self, state):
+        if state is not None:
+            self.ent_task.delete(0, "end")
+            self.ent_task.insert(0, state)
 
     def save_task(self):
         txt = self.ent_task.get().strip()

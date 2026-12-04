@@ -95,7 +95,7 @@ MOTIVATIONAL_QUOTES = {
         "(∪｡∪)｡｡zZ Đi ăn trưa cùng đồng nghiệp: Miệng thì bảo no rồi, tay vẫn gắp lia lịa.",
         "( ´ ∀ ` ) Ăn trưa là phải ăn cho đã cái nư, chiều nay còn sức mà combat với khách hàng.",
         "(o˘◡˘o) Ngủ trưa dậy mặt in nguyên hình bàn phím, trông ngáo ngơ không chịu được.",
-        "( ˘▽˘)っ🍵 Đặt trà sữa lúc 12h, app báo giao lúc 13h30... Đúng là kiếp nạn giữa trưa!",
+        "( ˘▽˘)っ♨ Đặt trà sữa lúc 12h, app báo giao lúc 13h30... Đúng là kiếp nạn giữa trưa!",
         "(˘▽˘)っ♨ Trưa nay ăn gì cũng được, miễn là sếp bao!",
         "(っ˘ڡ˘ς) Cơm tấm sườn bì chả trưa nay là liều thuốc chữa lành tâm hồn hữu hiệu nhất.",
         "( ๑ ❛ ‿ ❛ ๑ ) Tiếng chuông báo hết giờ nghỉ trưa là âm thanh xé nát cõi lòng.",
@@ -110,7 +110,7 @@ MOTIVATIONAL_QUOTES = {
         "(∪｡∪)｡｡zZ Giấc ngủ trưa ngắn ngủi nhưng gánh cả tương lai tỉnh táo của buổi chiều.",
         "( ´ ∀ ` ) Trưa nay ăn cơm hộp tự nấu: Vừa tiết kiệm vừa healthy, tự hào ghê!",
         "(o˘◡˘o) Cứ mỗi lần stress là lại thèm trân châu hoàng kim, ví tiền khóc thét.",
-        "( ˘▽˘)っ🍵 Ăn trưa xong đi dạo một vòng quanh công ty cho tiêu cơm rồi... về ngủ tiếp.",
+        "( ˘▽˘)っ♨ Ăn trưa xong đi dạo một vòng quanh công ty cho tiêu cơm rồi... về ngủ tiếp.",
         "(˘▽˘)っ♨ Đang ngủ ngon lành thì đứa bên cạnh làm rơi cái ly... Giật bắn cả tim!",
         "(っ˘ڡ˘ς) Đi ăn trưa mà cứ bàn chuyện công việc là mất ngon liền nha mấy fen!",
         "( ๑ ❛ ‿ ❛ ๑ ) Trưa nay tự thưởng ly cà phê muối cho đời bớt nhạt nhẽo.",
@@ -125,7 +125,7 @@ MOTIVATIONAL_QUOTES = {
         "(∪｡∪)｡｡zZ Ăn trưa qua loa gặm mẩu bánh mì để tranh thủ fix bug, thương bản thân ghê.",
         "( ´ ∀ ` ) Nằm lướt TikTok tí xíu mà hết veo giờ nghỉ trưa, cay đắng thật sự!",
         "(o˘◡˘o) Cơm trưa văn phòng: Món ăn nuôi dưỡng ước mơ sớm ngày tự do tài chính.",
-        "( ˘▽˘)っ🍵 Trà sữa là chân ái, trà sữa là nguồn sống, trà sữa là dopamine giữa trưa.",
+        "( ˘▽˘)っ♨ Trà sữa là chân ái, trà sữa là nguồn sống, trà sữa là dopamine giữa trưa.",
         "(˘▽˘)っ♨ Rủ nhau đi ăn trưa đông như trẩy hội, vui nhất là lúc chia tiền bill lẻ tới từng đồng.",
         "(っ˘ڡ˘ς) Cơn buồn ngủ sau giờ ăn trưa là đối thủ đáng gờm nhất của nhân loại.",
         "( ๑ ❛ ‿ ❛ ๑ ) Ăn một bát phở nóng hổi, hồi phục 80% sinh lực đã mất lúc sáng.",
@@ -140,7 +140,7 @@ MOTIVATIONAL_QUOTES = {
         "(∪｡∪)｡｡zZ Trưa nay một ly trà sữa full topping, chiều nay chấp hết mọi thể loại deadline.",
         "( ´ ∀ ` ) Ăn xong bát cơm, tự dặn lòng chiều nay phải làm việc thật năng suất!",
         "(o˘◡˘o) Ngủ trưa tí thôi mà mơ thấy mình trúng vietlott, tỉnh dậy thấy vẫn đang ngồi ghế văn phòng.",
-        "( ˘▽˘)っ🍵 Nghỉ trưa trọn vẹn là quyền cơ bản của con người, tận hưởng thôi fen!",
+        "( ˘▽˘)っ♨ Nghỉ trưa trọn vẹn là quyền cơ bản của con người, tận hưởng thôi fen!",
     ],
     'afternoon': [
         "(;´༎ຶД༎ຶ`) 2h chiều: Mắt díp lại, đầu gật gù như gà mổ thóc, ai cứu tôi với!",
@@ -478,60 +478,60 @@ AI_PROMPT_TEMPLATE = (
 # 🔔 3. CÁC THÔNG BÁO POPUP & HỘP THOẠI CẢNH BÁO
 # ====================================================================
 ALERT_MESSAGES = {
-    # ⏳ Hết giờ đếm ngược (Countdown Timer)
-    "timer_finished_title": "⏳ Hết giờ đếm ngược!",
-    "timer_finished_body": "⏳ ĐÃ HẾT GIỜ ĐẾM NGƯỢC!",
+    # Hết giờ đếm ngược (Countdown Timer)
+    "timer_finished_title": "Hết giờ đếm ngược",
+    "timer_finished_body": "Đã hết giờ đếm ngược!",
 
-    # 🎯 Đến mốc giờ mục tiêu / Tan làm
-    "target_reached_title": "🎯 Đã đến mốc giờ: {time_str}",
-    "target_reached_body": "🎯 ĐÃ ĐẾN MỐC THỜI GIAN: {time_str}\n\n🎉 {label} 🎉\nChúc fen buổi chiều/tối tràn ngập niềm vui!",
+    # Đến mốc giờ mục tiêu / Tan làm
+    "target_reached_title": "Đã đến mốc giờ {time_str}",
+    "target_reached_body": "{label} — đã đến {time_str}.\nChúc fen buổi chiều tối thật vui (ﾉ◕ヮ◕)ﾉ",
 
-    # ⏰ Chuông báo thức
-    "alarm_title": "⏰ Báo thức: {time_str}",
-    "alarm_body": "⏰ ĐÃ ĐẾN GIỜ BÁO THỨC!\n\n[{time_str}] {label}",
+    # Chuông báo thức
+    "alarm_title": "Báo thức {time_str}",
+    "alarm_body": "{label}",
     "alarm_snooze_label": "(Báo lại 5p) {label}",
 
-    # 🍅 Pomodoro
-    "pomo_work_complete_title": "🍅 Pomodoro - Giờ nghỉ ngơi",
-    "pomo_short_break_body": "🍅 Hoàn thành tập trung! Đến lúc NGHỈ NGẮN 5 phút thư giãn.",
-    "pomo_long_break_body": "🍅 Hoàn thành phiên #{cycle}! Đến lúc NGHỈ DÀI 15 phút rồi.",
-    "pomo_break_complete_title": "🍅 Pomodoro - Bắt đầu làm việc",
-    "pomo_break_complete_body": "⚡ Hết giờ nghỉ! Bạn đã sẵn sàng cho phiên tập trung tiếp theo chưa?",
+    # Pomodoro
+    "pomo_work_complete_title": "Pomodoro — đến giờ nghỉ",
+    "pomo_short_break_body": "Xong một phiên tập trung! Nghỉ ngắn 5 phút thư giãn nhé (￣▽￣)ノ",
+    "pomo_long_break_body": "Xong phiên #{cycle}! Đến lúc nghỉ dài 15 phút rồi ( ˘▽˘)っ",
+    "pomo_break_complete_title": "Pomodoro — vào việc thôi",
+    "pomo_break_complete_body": "Hết giờ nghỉ rồi! Sẵn sàng cho phiên tập trung tiếp theo chưa? (ง •̀_•́)ง",
 
-    # 💧 Nhắc uống nước & Vươn vai
-    "hydration_title": "💧 Nhắc Nhở Sức Khỏe",
-    "hydration_header": "UỐNG NƯỚC & VƯƠN VAI NÀO FEN!",
-    "hydration_body": "Ngồi máy tính lâu rồi, uống 1 ngụm nước, chớp mắt và đứng dậy xoay cổ tay vươn vai xíu nhé!",
-    "hydration_btn": "✨ Đã uống nước & khỏe re!"
+    # Nhắc uống nước & Vươn vai
+    "hydration_title": "Nhắc nhở sức khỏe",
+    "hydration_header": "Uống nước & vươn vai nào fen!",
+    "hydration_body": "Ngồi máy lâu rồi: uống một ngụm nước, chớp mắt vài lần và đứng dậy xoay cổ tay, vươn vai xíu nhé.",
+    "hydration_btn": "Đã uống nước rồi"
 }
 
 
 # ====================================================================
-# 💸 4. TRẠNG THÁI HIỂN THỊ TIỀN LƯƠNG TRÊN MÀN HÌNH
+# 4. TRẠNG THÁI HIỂN THỊ TIỀN LƯƠNG TRÊN MÀN HÌNH
 # ====================================================================
 SALARY_TEXTS = {
-    "hidden_daily": "💸 Ngày: •••••• đ",
-    "hidden_month": "📅 {cycle_label}: •••••• đ",
-    "weekend": "💸 Ngày: Hôm nay nghỉ (￣▽￣)ノ",
-    "holiday": "💸 Ngày: {daily} • Nghỉ lễ hưởng lương ヽ(・∀・)ﾉ",
-    "before_work": "💸 Ngày: Chuẩn bị làm việc ({start_time}) ☕",
-    "lunch_break": "🍱 Giờ nghỉ trưa",
-    "after_work": "Đã tan làm 🎉",
+    "hidden_daily": "Hôm nay  •••••• đ",
+    "hidden_month": "{cycle_label}  •••••• đ",
+    "weekend": "Hôm nay nghỉ (￣▽￣)ノ",
+    "holiday": "Hôm nay  {daily}  · nghỉ lễ có lương",
+    "before_work": "Bắt đầu làm lúc {start_time}",
+    "lunch_break": "nghỉ trưa",
+    "after_work": "đã tan làm",
 }
 
 
 # ====================================================================
-# 📅 5. DANH SÁCH CÁC NGÀY LỄ LỚN TRONG NĂM
+# 5. DANH SÁCH CÁC NGÀY LỄ LỚN TRONG NĂM
 # ====================================================================
 # Định dạng: xem app/core/holidays.py
 #   lunar=True  → month/day là Âm lịch, tự tính ra ngày Dương theo từng năm
 #   offset/days → kỳ nghỉ nhiều ngày (Tết: từ ngày cuối năm (29 hoặc 30 Tết) đến hết mùng 4 = 5 ngày theo Bộ luật Lao động)
 #   day_off=False → chỉ đếm ngược cho vui, KHÔNG tính là ngày nghỉ hưởng lương
 HOLIDAYS_DATA = [
-    {"name": "🎆 Tết Dương Lịch", "month": 1, "day": 1},
-    {"name": "🧧 Tết Nguyên Đán (Âm Lịch)", "month": 1, "day": 1, "lunar": True, "offset": -1, "days": 5},
-    {"name": "👑 Giỗ Tổ Hùng Vương (10/3 Âm)", "month": 3, "day": 10, "lunar": True},
-    {"name": "🇻🇳 Thống Nhất & Lao Động (30/4 - 1/5)", "month": 4, "day": 30, "days": 2},
-    {"name": "⭐ Quốc Khánh Việt Nam (2/9)", "month": 9, "day": 2},
-    {"name": "🎄 Lễ Giáng Sinh (Noel 25/12)", "month": 12, "day": 25, "day_off": False}
+    {"name": "Tết Dương lịch", "month": 1, "day": 1},
+    {"name": "Tết Nguyên Đán", "month": 1, "day": 1, "lunar": True, "offset": -1, "days": 5},
+    {"name": "Giỗ Tổ Hùng Vương", "month": 3, "day": 10, "lunar": True},
+    {"name": "Thống nhất & Lao động", "month": 4, "day": 30, "days": 2},
+    {"name": "Quốc khánh", "month": 9, "day": 2},
+    {"name": "Giáng sinh", "month": 12, "day": 25, "day_off": False}
 ]

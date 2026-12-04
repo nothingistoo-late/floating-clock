@@ -25,15 +25,17 @@ DEFAULT_CONFIG = {
     "y": 10,
     "opacity": 0.90,
     "font_size": 20,
+    # (cũ) màu của giao diện đời trước — giờ màu lấy theo app/ui/theme.py, giữ khóa cho config cũ đọc được
     "text_color": "#00FFCC",
     "bg_color": "#0f131a",
     "border_color": "#2a3447",
+    "clock_text_color": "",          # Màu số giờ cố định; rỗng = theo màu chữ của giao diện Sáng / Tối
     "locked": False,
     "click_through": False,
     "mini_mode": False,              # Chế độ thu nhỏ tối giản (chỉ hiện mỗi số giờ)
     "dynamic_time_color": True,      # Tự động đổi màu theo thời gian
     "mode": "clock",                 # "clock", "target_time", "timer", "stopwatch", "pomodoro"
-    "mascot": "🚀",                  # "🚀", "☕", "🐱", "💎", "🔋", "🎯", "🔥", "None"
+    "mascot": "",                    # (cũ) linh vật emoji ở dòng phụ — giao diện mới không dùng emoji
     "show_seconds": True,
     "show_ms": False,
     "show_date": True,
@@ -152,6 +154,8 @@ DEFAULT_CONFIG = {
     },
     # Auto Check Updates from GitHub (Tự kiểm tra cập nhật)
     "check_updates_on_startup": True,
+    # Giao diện: "light" (Sáng mềm, mặc định) | "dark" (Than chì) — xem app/ui/theme.py
+    "ui_theme": "light",
     "last_update_check_date": ""
 }
 

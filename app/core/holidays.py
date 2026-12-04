@@ -110,26 +110,56 @@ _LEGACY_DEFAULT_KEYS = {
 }
 _NEW_FIELDS = ("lunar", "offset", "days", "day_off")
 
+# Tên lễ mặc định đời cũ (có emoji) → tên mới (giao diện không dùng emoji)
+_LEGACY_NAMES = {
+    "🎆 Tết Dương Lịch": "Tết Dương lịch",
+    "🧧 Tết Nguyên Đán (Âm Lịch)": "Tết Nguyên Đán",
+    "👑 Giỗ Tổ Hùng Vương (10/3 Âm)": "Giỗ Tổ Hùng Vương",
+    "🇻🇳 Thống Nhất & Lao Động (30/4 - 1/5)": "Thống nhất & Lao động",
+    "⭐ Quốc Khánh Việt Nam (2/9)": "Quốc khánh",
+    "🎄 Lễ Giáng Sinh (Noel 25/12)": "Giáng sinh",
+}
+_SCHEDULE_KEYS = (("month", 1), ("day", 1), ("lunar", False), ("offset", 0), ("days", 1), ("day_off", True))
+
+
+def _schedule(h):
+    return tuple(h.get(k, d) for k, d in _SCHEDULE_KEYS)
+
 
 def migrate_legacy_holidays(holidays, defaults):
     """
-    Thay các mục lễ mặc định kiểu cũ (chưa có lunar/days/day_off) bằng bản mới trong `defaults`.
-    Mục người dùng tự thêm được giữ nguyên.
+    Nâng cấp danh sách lễ đời cũ, giữ nguyên mọi chỉnh sửa của người dùng:
+    - Mục mặc định ghi cứng ngày Dương 2026 (Tết 17/2, Giỗ Tổ 26/4...) → bản mặc định mới (Âm lịch, nhiều ngày)
+    - Tên mặc định có emoji → tên mới không emoji (lịch nghỉ người dùng đã sửa thì giữ nguyên)
+    - Lễ người dùng tự thêm có emoji trong tên → bỏ emoji
     :return: (danh_sách_mới, có_thay_đổi: bool)
     """
+    from app.core.text_utils import strip_emoji
+
     if not isinstance(holidays, list):
         return holidays, False
     by_name = {d.get("name"): d for d in defaults}
     changed = False
     result = []
     for h in holidays:
-        if (
-            isinstance(h, dict)
-            and not any(k in h for k in _NEW_FIELDS)
-            and (h.get("name"), _int(h.get("month")), _int(h.get("day"))) in _LEGACY_DEFAULT_KEYS
-            and h.get("name") in by_name
-        ):
-            result.append(dict(by_name[h["name"]]))
+        if not isinstance(h, dict):
+            result.append(h)
+            continue
+        name = h.get("name")
+        if name in _LEGACY_NAMES:
+            new_name = _LEGACY_NAMES[name]
+            default = by_name.get(new_name)
+            stale_2026 = (
+                not any(k in h for k in _NEW_FIELDS)
+                and (name, _int(h.get("month")), _int(h.get("day"))) in _LEGACY_DEFAULT_KEYS
+            )
+            if default is not None and (stale_2026 or _schedule(h) == _schedule(default)):
+                result.append(dict(default))
+            else:
+                result.append({**h, "name": new_name})
+            changed = True
+        elif isinstance(name, str) and strip_emoji(name) != name:
+            result.append({**h, "name": strip_emoji(name) or name})
             changed = True
         else:
             result.append(h)

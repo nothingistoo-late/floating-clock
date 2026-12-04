@@ -104,8 +104,10 @@ App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (c�
 17. **🎛️ Tuỳ biến giao diện**
     - **🔍 Mini Mode (`M`)**: thu gọn dạng capsule, chỉ hiện số giờ.
     - **🌈 Màu động theo thời gian (`D`)**: màu số giờ đổi theo thời gian còn lại đến giờ tan làm — 🔴 > 6 tiếng, 🟠 > 3 tiếng, 🟡 ≥ 2 tiếng, 🟢 ≥ 1 tiếng, ⚪ < 1 tiếng (Chủ nhật / ngày lễ dùng màu chữ cố định).
-    - **🧲 Tự làm mờ khi rời chuột (`H`)**, **🖱️ Xuyên chuột (`F8`)**, khoá vị trí, đổi màu chữ, độ trong suốt, cỡ chữ, căn nhanh vị trí.
+    - **🧲 Tự làm mờ khi rời chuột (`H`)**, **🖱️ Xuyên chuột (`F8`)**, khoá vị trí, màu số giờ, độ trong suốt, cỡ chữ, đưa nhanh về vị trí.
     - **🚀 Khởi động cùng Windows**: bật/tắt trong menu chuột phải.
+    - **Giao diện Sáng / Tối**: mặc định Sáng mềm, có chế độ tối Than chì. Chuyển trong menu chuột phải ("Chuyển sang giao diện tối/sáng") hoặc Bảng điều khiển → Giao diện & AI; mọi cửa sổ đổi màu ngay.
+    - **Phong cách**: font **Be Vietnam Pro** (gói kèm app, giấy phép OFL), bo góc mềm, không dùng emoji. Bảng điều khiển có thanh điều hướng bên trái; menu chuột phải gọn với các nhóm Chế độ · Tiện ích · Hiển thị · Hệ thống.
 
 ---
 

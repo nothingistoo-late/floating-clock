@@ -1,10 +1,10 @@
 """
 Thanh điều khiển video kiểu YouTube (luôn hiện dưới khung video):
 
-  ⏮ ⏯ ⏭   1:23 / 3:45   ━━━━━━●──────────   🔊 ━━●──   1x   ⚙   ◢
+  [trước] [phát] [sau]   1:23 / 3:45   ━━━━●────   [loa] ━━●──   1x   [cài đặt]   ◢
 
 - Thanh tua & thanh âm lượng: bấm hoặc kéo.
-- 1x: chọn tốc độ. ⚙: chất lượng, tốc độ, lặp lại, kích thước, độ mờ.
+- 1x: chọn tốc độ. Nút cài đặt: chất lượng, tốc độ, lặp lại, kích thước, độ mờ.
 - ◢: kéo để đổi cỡ khung video.
 Chỉ lo phần giao diện; mọi hành động gọi ngược về YouTubeOverlay.
 """
@@ -15,6 +15,24 @@ FG = "#E2E8F0"
 FG_DIM = "#475569"
 ACCENT = "#EF4444"
 TROUGH = "#334155"
+
+
+# Biểu tượng media từ font icon của Windows (Segoe Fluent Icons trên Win11, Segoe MDL2 Assets trên Win10)
+ICON_PREV, ICON_NEXT = "\uE892", "\uE893"
+ICON_PLAY, ICON_PAUSE, ICON_REPLAY = "\uE768", "\uE769", "\uE72C"
+ICON_SETTINGS, ICON_VOLUME, ICON_MUTE = "\uE713", "\uE767", "\uE74F"
+_ICON_FAMILY = []
+
+
+def _icon_family(widget):
+    if not _ICON_FAMILY:
+        try:
+            import tkinter.font as tkfont
+            fams = set(tkfont.families(widget))
+        except Exception:
+            fams = set()
+        _ICON_FAMILY.append("Segoe Fluent Icons" if "Segoe Fluent Icons" in fams else "Segoe MDL2 Assets")
+    return _ICON_FAMILY[0]
 
 
 def format_time(seconds):
@@ -102,12 +120,14 @@ class YouTubeControlBar(tk.Frame):
         self.overlay = overlay
         self._seek_preview = None   # giây đang kéo tới (hiện ở ô thời gian khi kéo thanh tua)
 
-        btn = dict(font=("Segoe UI Symbol", 10), bg=BG, fg=FG, activebackground="#334155",
-                   activeforeground="#FFFFFF", relief="flat", bd=0, padx=5, pady=0, cursor="hand2")
+        # Biểu tượng đơn sắc từ font icon có sẵn của Windows (không dùng emoji)
+        icon_font = (_icon_family(self), 10)
+        btn = dict(font=icon_font, bg=BG, fg=FG, activebackground="#334155",
+                   activeforeground="#FFFFFF", relief="flat", bd=0, padx=6, pady=0, cursor="hand2")
 
-        self.btn_prev = tk.Button(self, text="⏮", command=overlay.prev_video, **btn)
-        self.btn_play = tk.Button(self, text="⏸", width=2, command=overlay.toggle_pause, **btn)
-        self.btn_next = tk.Button(self, text="⏭", command=overlay.next_video, **btn)
+        self.btn_prev = tk.Button(self, text=ICON_PREV, command=overlay.prev_video, **btn)
+        self.btn_play = tk.Button(self, text=ICON_PAUSE, width=2, command=overlay.toggle_pause, **btn)
+        self.btn_next = tk.Button(self, text=ICON_NEXT, command=overlay.next_video, **btn)
         for b in (self.btn_prev, self.btn_play, self.btn_next):
             b.pack(side="left")
 
@@ -118,7 +138,7 @@ class YouTubeControlBar(tk.Frame):
         self.grip = tk.Label(self, text="◢", font=("Segoe UI", 10), bg=BG, fg="#94A3B8",
                              cursor="size_nw_se", padx=3)
         self.grip.pack(side="right")
-        self.btn_settings = tk.Button(self, text="⚙", command=self._open_settings, **btn)
+        self.btn_settings = tk.Button(self, text=ICON_SETTINGS, command=self._open_settings, **btn)
         self.btn_settings.pack(side="right")
         self.btn_speed = tk.Button(self, text="1x", command=self._open_speed,
                                    **{**btn, "font": ("Segoe UI", 8, "bold")})
@@ -126,8 +146,7 @@ class YouTubeControlBar(tk.Frame):
         self.vol = BarSlider(self, on_change=overlay.on_volume_drag, on_release=overlay.on_volume_release,
                              width=60, color="#E2E8F0")
         self.vol.pack(side="right", padx=(0, 4))
-        self.btn_mute = tk.Button(self, text="🔊", command=overlay.toggle_mute,
-                                  **{**btn, "font": ("Segoe UI Emoji", 9)})
+        self.btn_mute = tk.Button(self, text=ICON_VOLUME, command=overlay.toggle_mute, **btn)
         self.btn_mute.pack(side="right")
 
         self.seek = BarSlider(self, on_change=self._on_seek_drag, on_release=self._on_seek_release, width=60)
@@ -147,9 +166,9 @@ class YouTubeControlBar(tk.Frame):
 
         # Đã xem hết → nút phát thành "xem lại"
         if st.get("eof"):
-            play_txt = "↺"
+            play_txt = ICON_REPLAY
         else:
-            play_txt = "▶" if st.get("paused") else "⏸"
+            play_txt = ICON_PLAY if st.get("paused") else ICON_PAUSE
         self._set_text(self.btn_play, play_txt)
 
         state = "normal" if is_playlist else "disabled"
@@ -172,7 +191,7 @@ class YouTubeControlBar(tk.Frame):
         if isinstance(vol, (int, float)):
             self.vol.set_fraction(vol / 100.0)
         muted = st.get("mute") or (isinstance(vol, (int, float)) and vol <= 0)
-        self._set_text(self.btn_mute, "🔇" if muted else "🔊")
+        self._set_text(self.btn_mute, ICON_MUTE if muted else ICON_VOLUME)
 
         spd = st.get("speed")
         if isinstance(spd, (int, float)):

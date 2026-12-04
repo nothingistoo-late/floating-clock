@@ -129,24 +129,19 @@ class FocusSoundManager:
 
     SOUND_TYPES = {
         "rain": {
-            "name": "Mưa rào",
-            "icon": "🌧️"
+            "name": "Mưa rào"
         },
         "ocean": {
-            "name": "Sóng biển",
-            "icon": "🌊"
+            "name": "Sóng biển"
         },
         "cafe": {
-            "name": "Không gian quán",
-            "icon": "☕"
+            "name": "Không gian quán"
         },
         "night_forest": {
-            "name": "Rừng yên tĩnh",
-            "icon": "🌲"
+            "name": "Rừng yên tĩnh"
         },
         "white_noise": {
-            "name": "White noise",
-            "icon": "📻"
+            "name": "White noise"
         },
     }
 

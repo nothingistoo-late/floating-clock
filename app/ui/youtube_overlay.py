@@ -327,7 +327,7 @@ class YouTubeOverlay:
         self._post_menu(menu, anchor_widget)
 
     def open_settings_menu(self, anchor_widget):
-        """⚙ giống YouTube: chất lượng, tốc độ, lặp lại + kích thước, độ mờ của khung."""
+        """Menu cài đặt giống YouTube: chất lượng, tốc độ, lặp lại + kích thước, độ mờ của khung."""
         menu = tk.Menu(self.win, **MENU_STYLE)
 
         q_menu = tk.Menu(menu, **MENU_STYLE)
@@ -335,18 +335,18 @@ class YouTubeOverlay:
         for q_key, q_lbl in QUALITY_LABELS:
             pfx = "✓ " if cur_q == q_key else "   "
             q_menu.add_command(label=f"{pfx}{q_lbl}", command=lambda v=q_key: self.set_quality(v))
-        menu.add_cascade(label=f"🎞 Chất lượng ({cur_q}p)", menu=q_menu)
+        menu.add_cascade(label=f"Chất lượng  ·  {cur_q}p", menu=q_menu)
 
         s_menu = tk.Menu(menu, **MENU_STYLE)
         self._add_speed_items(s_menu)
-        menu.add_cascade(label=f"⏩ Tốc độ ({float(self.cfg.get('speed', 1.0)):g}x)", menu=s_menu)
+        menu.add_cascade(label=f"Tốc độ  ·  {float(self.cfg.get('speed', 1.0)):g}x", menu=s_menu)
 
         l_menu = tk.Menu(menu, **MENU_STYLE)
         cur_loop = self.cfg.get("loop", "off")
         for l_key, l_lbl in LOOP_LABELS:
             pfx = "✓ " if cur_loop == l_key else "   "
             l_menu.add_command(label=f"{pfx}{l_lbl}", command=lambda m=l_key: self.set_loop(m))
-        menu.add_cascade(label="🔁 Lặp lại", menu=l_menu)
+        menu.add_cascade(label="Lặp lại", menu=l_menu)
         menu.add_separator()
 
         z_menu = tk.Menu(menu, **MENU_STYLE)
@@ -355,14 +355,14 @@ class YouTubeOverlay:
             pfx = "✓ " if abs(cur_w - z_w) < 20 else "   "
             z_menu.add_command(label=f"{pfx}{z_name} ({z_w}×{z_w * 9 // 16})",
                                command=lambda w=z_w: self.set_width(w))
-        menu.add_cascade(label=f"📐 Kích thước khung ({cur_w}px)", menu=z_menu)
+        menu.add_cascade(label=f"Kích thước khung  ·  {cur_w}px", menu=z_menu)
 
         o_menu = tk.Menu(menu, **MENU_STYLE)
         cur_op = self.get_opacity()
         for op in OPACITY_PRESETS:
             pfx = "✓ " if abs(cur_op - op) < 0.03 else "   "
             o_menu.add_command(label=f"{pfx}{int(op * 100)}%", command=lambda v=op: self.set_opacity(v))
-        menu.add_cascade(label=f"🌫️ Độ mờ khung ({int(cur_op * 100)}%)", menu=o_menu)
+        menu.add_cascade(label=f"Độ mờ khung  ·  {int(cur_op * 100)}%", menu=o_menu)
         self._post_menu(menu, anchor_widget)
 
     def toggle_hover_enabled(self):
@@ -403,7 +403,7 @@ class YouTubeOverlay:
         bar.pack_propagate(False)
 
         self.title_label = tk.Label(
-            bar, text="📺 YouTube", font=("Segoe UI", 8, "bold"),
+            bar, text="YouTube", font=("Segoe UI", 9, "bold"),
             bg="#11141c", fg="#F87171", anchor="w"
         )
         self.title_label.pack(side="left", padx=(8, 4), fill="x", expand=True)
@@ -483,14 +483,14 @@ class YouTubeOverlay:
         # media-title = URL nghĩa là yt-dlp còn đang lấy thông tin
         loading = (not title) or title.startswith("http") or "youtube.com" in title
         if loading:
-            return "⏳ Đang tải danh sách phát..." if cur.get("list") else "⏳ Đang tải video..."
+            return "Đang tải danh sách phát..." if cur.get("list") else "Đang tải video..."
 
-        prefix = "📺"
+        prefix = ""
         if count > 1 and isinstance(pos, int) and pos >= 0:
-            prefix = f"📺 {pos + 1}/{count}"
+            prefix = f"{pos + 1}/{count}  ·  "
         if st.get("eof"):
-            prefix = "✅ Đã xem hết" + (f" ({count} video)" if count > 1 else "") + " •"
-        text = f"{prefix} {title}"
+            prefix = "Đã xem hết" + (f" ({count} video)" if count > 1 else "") + "  ·  "
+        text = f"{prefix}{title}"
         # Cắt theo bề rộng khung (chừa chỗ cho dòng gợi ý + nút ✕)
         max_chars = max(14, int((self._rect[2] or 480) / 7.5) - 34)
         return text if len(text) <= max_chars else text[: max_chars - 1] + "…"

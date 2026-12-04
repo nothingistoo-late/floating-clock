@@ -43,8 +43,9 @@ class WeatherManager:
                     w_code = cw.get("weathercode", 0)
                     wind = cw.get("windspeed", 0.0)
 
-                    icon, desc = WEATHER_CODE_MAP.get(w_code, ("🌤️", "Thời tiết tốt"))
-                    txt = f"{icon} {city}: {temp:.0f}°C • {desc}"
+                    icon, desc = WEATHER_CODE_MAP.get(w_code, ("", "Thời tiết tốt"))
+                    # Giao diện không dùng emoji: chỉ chữ (icon vẫn giữ trong data cho tương thích)
+                    txt = f"{city}  {temp:.0f}°C · {desc}"
 
                     self.current_weather_str = txt
                     self.current_data = {
