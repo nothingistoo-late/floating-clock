@@ -3,8 +3,9 @@ Dialog Lịch đi làm — tick sẵn các ngày đi làm theo lịch cố đị
 
 - Xem theo KỲ LƯƠNG: tháng dương (1 → cuối tháng) hoặc chu kỳ ngày lương (vd: 10/11 → 09/12),
   kỳ trải qua 2 tháng vẫn nằm gọn trong 1 lưới; ngày ngoài kỳ được làm mờ.
-- Lương ngày = Lương tháng ÷ số ngày đi làm cố định của kỳ → nghỉ ngày nào bị trừ đúng ngày đó,
-  làm thêm ngày nào (vd: thứ 7) được cộng thêm 1 ngày công.
+- Lương ngày = Lương tháng ÷ số ngày đi làm cố định của kỳ → nghỉ ngày nào bị trừ đúng ngày đó.
+- Chuột phải vào 1 ngày → nhập giờ làm / phút tăng ca / tiền bị trừ (phạt); tiền = giờ × đơn giá giờ × hệ số
+  (ngày thường ×1.5, ngày nghỉ / CN ×2, lễ ×3 — chỉnh ở tab Tiền Lương).
 - Giao diện theo bộ quy chuẩn app/ui/theme.py (Sáng mềm / Than chì), đổi sáng tối là vẽ lại ngay.
 """
 import tkinter as tk
@@ -15,15 +16,24 @@ from app.core.work_calendar import (
     STATUS_WORK,
     WEEKDAY_LABELS,
     adjacent_period,
+    estimate_period_pay,
+    fmt_minutes,
+    fmt_short_money,
+    get_bonus_map,
+    get_penalty_map,
+    get_day_ot_minutes,
+    get_short_work_hours,
     get_day_status,
+    get_ot_multiplier,
     get_salary_period,
     get_work_weekdays,
     reset_range,
     set_work_weekdays,
-    summarize_days,
     toggle_day,
 )
+from app.core.salary_calculator import estimate_period_net
 from app.ui import theme
+from app.ui.dialogs.work_day_dialog import WorkDayDialog
 from app.ui.widgets import RoundedButton, aa_circle, rounded_rect
 
 CONTENT_W = 560      # bề rộng vùng nội dung (px)
@@ -48,6 +58,7 @@ class WorkCalendarDialog(tk.Toplevel):
 
         self.period = get_salary_period(date.today(), self.app.config)
         self.body = None
+        self._day_dialog = None
         self._theme_token = theme.subscribe(self._on_theme_changed)
         self.bind("<Destroy>", self._on_destroy, add="+")
 
@@ -74,7 +85,7 @@ class WorkCalendarDialog(tk.Toplevel):
         titles = tk.Frame(head, bg=p["surface"])
         titles.pack(side="left", fill="x", expand=True)
         tk.Label(titles, text="Lịch đi làm", font=f(16, "bold", "display"), bg=p["surface"], fg=p["text"]).pack(anchor="w")
-        tk.Label(titles, text="Bấm vào một ngày để đổi Đi làm / Nghỉ", font=f(10), bg=p["surface"], fg=p["text2"]).pack(anchor="w")
+        tk.Label(titles, text="Bấm vào ngày để đổi Đi làm / Nghỉ  ·  Chuột phải: giờ làm / tăng ca", font=f(10), bg=p["surface"], fg=p["text2"]).pack(anchor="w")
         RoundedButton(
             head, "Chế độ sáng" if theme.is_dark() else "Chế độ tối", command=theme.toggle,
             variant="secondary", bg=p["surface"], height=32, font_size=9,
@@ -111,10 +122,12 @@ class WorkCalendarDialog(tk.Toplevel):
         tk.Label(est, text="Ước tính kỳ này", font=f(10), bg=p["surface"], fg=p["text2"]).pack(anchor="w")
         self.lbl_estimate = tk.Label(est, text="", font=f(22, "bold", "display"), bg=p["surface"], fg=p["text"])
         self.lbl_estimate.pack(anchor="w")
-        self.lbl_daily = tk.Label(est, text="", font=f(9), bg=p["surface"], fg=p["text3"])
-        self.lbl_daily.pack(anchor="w")
         RoundedButton(foot, "Xong", command=self.destroy, variant="primary", bg=p["surface"], width=96, height=36).pack(side="right", anchor="s")
         RoundedButton(foot, "Đặt lại kỳ", command=self._reset_period, variant="ghost", bg=p["surface"], height=36).pack(side="right", anchor="s", padx=(0, 6))
+        # Dòng chi tiết nằm riêng bên dưới, rộng hết khung & tự xuống dòng (không bị 2 nút bóp mất chữ)
+        self.lbl_daily = tk.Label(body, text="", font=f(9), bg=p["surface"], fg=p["text3"],
+                                  justify="left", anchor="w", wraplength=CONTENT_W)
+        self.lbl_daily.pack(fill="x", anchor="w", pady=(4, 0))
 
         self._render()
 
@@ -181,6 +194,8 @@ class WorkCalendarDialog(tk.Toplevel):
         f_num = theme.font(self, 10)
         f_num_b = theme.font(self, 10, "bold")
         f_tag = theme.font(self, 9)
+        penalties = get_penalty_map(cfg)
+        bonuses = get_bonus_map(cfg)
         d = first
         while d <= last:
             col = d.weekday()
@@ -190,16 +205,28 @@ class WorkCalendarDialog(tk.Toplevel):
             in_period = start <= d <= end
             planned = col in weekdays
             status = get_day_status(d, cfg, weekdays) if in_period else None
-            tag_txt, dot = "", False
+            ot_m = get_day_ot_minutes(d, cfg, weekdays, status) if in_period else 0
+            ot_txt = fmt_minutes(ot_m)
+            tag_txt, dot, tag_fg = "", False, None
 
             if not in_period:
                 fill, fg = p["surface2"], theme.blend(p["text3"], p["surface2"], 0.55)
             elif status == STATUS_HOLIDAY:
-                fill, fg, tag_txt = theme.tint("warn", 0.18), p["warn"], "lễ"
+                fill, fg, tag_txt = theme.tint("warn", 0.18), p["warn"], f"lễ +{ot_txt}" if ot_m else "lễ"
             elif status == STATUS_WORK and planned:
-                fill, fg, dot = theme.tint("success", 0.12), p["text"], True
+                fill, fg = theme.tint("success", 0.12), p["text"]
+                short = get_short_work_hours(d, cfg)
+                if short is not None and ot_m:
+                    tag_txt, tag_fg = f"{short:g}h +{ot_txt}", p["warn"]
+                elif short is not None:
+                    tag_txt, tag_fg = f"làm {short:g}h", p["danger"]   # làm thiếu giờ
+                elif ot_m:
+                    tag_txt, tag_fg = f"+{ot_txt}", p["warn"]          # có tăng ca
+                else:
+                    dot = True
             elif status == STATUS_WORK:
-                fill, fg, tag_txt = theme.tint("extra", 0.16), p["extra"], "làm thêm"
+                mult = get_ot_multiplier(d, cfg, weekdays)[0]
+                fill, fg, tag_txt = theme.tint("extra", 0.16), p["extra"], f"{ot_txt} ×{mult:g}"
             elif planned:
                 fill, fg, tag_txt = theme.tint("danger", 0.14), p["danger"], "nghỉ"
             else:
@@ -212,17 +239,29 @@ class WorkCalendarDialog(tk.Toplevel):
                          outline=p["accent"] if is_today else fill, width=2 if is_today else 1, tags=(tag,))
             c.create_text(x + 10, y + 14, text=str(d.day), anchor="w",
                           font=f_num_b if is_today else f_num, fill=fg, tags=(tag,))
+            pen = penalties.get(d.isoformat()) if in_period else None
+            bon = bonuses.get(d.isoformat()) if in_period else None
+            if pen or bon:
+                # Thưởng / bị trừ ngày này (bù trừ nhau): góc trên phải, xanh = được cộng, đỏ = bị trừ
+                money = (bon["amount"] if bon else 0) - (pen["amount"] if pen else 0)
+                txt = "±0" if money == 0 else f"{'+' if money > 0 else '−'}{fmt_short_money(money)}"
+                c.create_text(x + cw - 8, y + 14, text=txt, anchor="e", font=f_tag,
+                              fill=p["success"] if money > 0 else p["danger"] if money < 0 else p["text3"], tags=(tag,))
             if is_today and not tag_txt:
                 # Ô hẹp: "hôm nay" nằm góc dưới trái, không đè lên số ngày; ngày có nhãn (nghỉ...) chỉ cần viền
                 c.create_text(x + 10, y + CELL_H - 12, text="hôm nay", anchor="w", font=theme.font(self, 9, "bold"),
                               fill=p["accent"], tags=(tag,))
             if tag_txt:
-                c.create_text(x + cw - 8, y + CELL_H - 12, text=tag_txt, anchor="e", font=f_tag, fill=fg, tags=(tag,))
+                c.create_text(x + cw - 8, y + CELL_H - 12, text=tag_txt, anchor="e", font=f_tag,
+                              fill=tag_fg or fg, tags=(tag,))
             elif dot:
                 aa_circle(c, x + cw - 12, y + CELL_H - 12, 3.5, fill=p["success"], under=fill, tags=(tag,))
 
             if clickable:
                 c.tag_bind(tag, "<Button-1>", lambda e, day=d: self._on_day_click(day))
+            if in_period:
+                # Chuột phải: nhập giờ tăng ca / làm thêm (ngày lễ cũng được — đi làm ngày lễ ×3)
+                c.tag_bind(tag, "<Button-3>", lambda e, day=d: self._open_day_detail(day))
                 c.tag_bind(tag, "<Enter>", lambda e: c.configure(cursor="hand2"))
                 c.tag_bind(tag, "<Leave>", lambda e: c.configure(cursor=""))
             d += timedelta(days=1)
@@ -231,15 +270,17 @@ class WorkCalendarDialog(tk.Toplevel):
         p = theme.palette()
         cfg = self.app.config
         start, end, _ = self.period
-        s = summarize_days(start, end, cfg)
+        est = estimate_period_pay(start, end, cfg)
+        s = est["summary"]
         monthly = float(cfg.get("salary", {}).get("monthly", 0) or 0)
+        ot_total = fmt_minutes(s["ot_minutes"]) if s["ot_minutes"] else "0"
 
         c = self.tiles
         c.delete("all")
         tiles = [
-            ("Ngày công", f"{s['paid']}/{s['standard']}", p["text"]),
+            ("Ngày công", f"{est['work_days']:.4g}/{s['standard']}", p["text"]),
             ("Nghỉ", str(s["off"]), p["danger"] if s["off"] else p["text3"]),
-            ("Làm thêm", str(s["extra"]), p["extra"] if s["extra"] else p["text3"]),
+            ("Tăng ca / làm thêm", ot_total, p["warn"] if s["ot_minutes"] else p["text3"]),
             ("Lễ", str(s["holiday"]), p["warn"] if s["holiday"] else p["text3"]),
         ]
         gap = 10
@@ -257,14 +298,38 @@ class WorkCalendarDialog(tk.Toplevel):
             self.lbl_estimate.configure(text="—")
             self.lbl_daily.configure(text="Nhập lương tháng ở tab Tiền Lương để xem ước tính")
         else:
-            self.lbl_estimate.configure(text=_vnd(monthly * s["paid"] / s["standard"]))
-            self.lbl_daily.configure(text=f"Lương ngày {_vnd(monthly / s['standard'])}")
+            self.lbl_estimate.configure(text=_vnd(est["total"]))
+            # Dòng 1: đơn giá · Dòng 2: các khoản cộng / trừ · Dòng 3: thực nhận
+            lines = [f"Lương ngày {_vnd(est['daily_rate'])}  ·  giờ {_vnd(est['hourly_rate'])}"]
+            extras = []
+            if est["ot"] > 0:
+                extras.append(f"tăng ca +{_vnd(est['ot'])}")
+            if est["bonus"] > 0:
+                extras.append(f"thưởng +{_vnd(est['bonus'])}")
+            if est["penalty"] > 0:
+                extras.append(f"bị trừ −{_vnd(est['penalty'])}")
+            if extras:
+                lines.append("  ·  ".join(extras))
+            # Thực nhận sau BHXH, thuế TNCN, tiền bị trừ (khoản nào có mới hiện)
+            net = estimate_period_net(start, end, cfg)
+            cuts = []
+            if net["bhxh"] > 0:
+                cuts.append(f"BHXH −{_vnd(net['bhxh'])}")
+            if net["tax"]["enabled"]:
+                tax = net["tax"]["tax"]
+                cuts.append(f"thuế −{_vnd(tax)}" if tax > 0 else "thuế 0 đ")
+            if net["penalty"] > 0:
+                cuts.append(f"bị trừ −{_vnd(net['penalty'])}")
+            if cuts:
+                lines.append(f"Thực nhận ~{_vnd(net['net'])}  ({', '.join(cuts)})")
+            self.lbl_daily.configure(text="\n".join(lines))
 
     # ================= Thao tác =================
     def _changed(self):
         """Lưu ngay & báo cho đồng hồ / tab Tiền Lương cập nhật lại."""
         self.app.save_config()
         self._render()
+        self._place_keep_position()   # số dòng chi tiết đổi (thêm thưởng / phạt...) → co giãn chiều cao
         if self.on_change:
             try:
                 self.on_change()
@@ -282,6 +347,17 @@ class WorkCalendarDialog(tk.Toplevel):
             return
         toggle_day(self.app.config, day)
         self._changed()
+
+    def _open_day_detail(self, day):
+        """Chuột phải vào 1 ngày: hộp Chi tiết ngày (Đi làm / Nghỉ + giờ tăng ca × hệ số)."""
+        old = self._day_dialog
+        if old is not None:
+            try:
+                if old.winfo_exists():
+                    old.destroy()
+            except Exception:
+                pass
+        self._day_dialog = WorkDayDialog(self.app, day, on_save=self._changed)
 
     def _reset_period(self):
         start, end, _ = self.period
@@ -315,3 +391,8 @@ class WorkCalendarDialog(tk.Toplevel):
     def _on_destroy(self, event):
         if event.widget is self:
             theme.unsubscribe(self._theme_token)
+            try:
+                if self._day_dialog is not None and self._day_dialog.winfo_exists():
+                    self._day_dialog.destroy()
+            except Exception:
+                pass

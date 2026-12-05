@@ -13,6 +13,7 @@ Tk không bo góc / không có công tắc → các widget ở đây tự vẽ t
 - ThemedDialog        : khuôn hộp thoại chung (thanh tiêu đề sáng/tối, bo góc, hiện mờ dần, tự vẽ lại khi đổi theme)
 """
 import math
+import sys
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -576,10 +577,46 @@ class RoundedField(tk.Canvas):
         self.set_value(txt)
 
 
-def entry(parent, width=20, size=10, justify="left", show=None, bg=None, mono=False, height=None):
-    """Ô nhập bo góc: nền nhạt, viền mảnh, viền chuyển màu nhấn khi đang gõ."""
+def disable_ime(widget):
+    """
+    Tắt bộ gõ (IME — vd bàn phím Tiếng Việt Telex của Windows) cho 1 ô chỉ nhập số / giờ.
+    Tk không vẽ được chữ đang gõ dở của IME ngay trong ô → bộ gõ hiện chữ lơ lửng trong khung riêng
+    (gõ "720" thì "720" nổi ở góc cửa sổ, chưa vào ô). Ô số không cần dấu tiếng Việt nên tắt hẳn IME.
+    Chỉ có tác dụng trên Windows; lỗi gì cũng bỏ qua (ô vẫn gõ được bình thường).
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        imm = ctypes.windll.imm32
+        imm.ImmAssociateContext.argtypes = [wintypes.HWND, wintypes.HANDLE]
+        imm.ImmAssociateContext.restype = wintypes.HANDLE
+    except Exception:
+        return
+
+    def _apply(_e=None):
+        try:
+            imm.ImmAssociateContext(widget.winfo_id(), None)   # gỡ ngữ cảnh IME khỏi ô → gõ thẳng ký tự
+        except Exception:
+            pass
+
+    _apply()
+    # Tk có thể tạo lại cửa sổ con (đổi theme / map lại) → áp lại cho chắc
+    widget.bind("<Map>", _apply, add="+")
+    widget.bind("<FocusIn>", _apply, add="+")
+
+
+def entry(parent, width=20, size=10, justify="left", show=None, bg=None, mono=False, height=None, numeric=False):
+    """
+    Ô nhập bo góc: nền nhạt, viền mảnh, viền chuyển màu nhấn khi đang gõ.
+    numeric=True: ô chỉ nhập số / giờ → tắt bộ gõ tiếng Việt (xem disable_ime).
+    """
     h = height or (34 + max(0, size - 10) * 2)
-    return RoundedField(parent, width=width, size=size, justify=justify, show=show, bg=bg, height=h)
+    f = RoundedField(parent, width=width, size=size, justify=justify, show=show, bg=bg, height=h)
+    if numeric:
+        disable_ime(f.entry)
+    return f
 
 
 def format_thousands(value):
@@ -600,7 +637,7 @@ def money_entry(parent, width=16, size=10, justify="left", bg=None, value=None):
     Ô nhập số tiền: gõ tới đâu tự chèn dấu chấm phần nghìn tới đó (5740000 → 5.740.000).
     Chỉ nhận chữ số; con trỏ giữ đúng vị trí sau chữ số vừa gõ. Đọc giá trị bằng parse_thousands().
     """
-    f = entry(parent, width=width, size=size, justify=justify, bg=bg)
+    f = entry(parent, width=width, size=size, justify=justify, bg=bg, numeric=True)
     e = f.entry
 
     def reformat(_evt=None):
@@ -637,6 +674,7 @@ def spinbox(parent, from_, to, width=5, size=10, value=None, increment=1, bg=Non
                      spin=(from_, to, increment), textvariable=textvariable)
     if value is not None:
         f.set_value(value)
+    disable_ime(f.entry)  # ô số → tắt bộ gõ tiếng Việt
     return f
 
 

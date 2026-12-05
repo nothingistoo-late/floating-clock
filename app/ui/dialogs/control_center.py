@@ -15,14 +15,23 @@ from app.constants import APP_VERSION, CITY_COORDINATES
 from app.core.autostart import is_start_with_windows, set_start_with_windows
 from app.core.holidays import next_occurrence
 from app.core.salary_calculator import calculate_salary_info, get_payday_countdown_info
+from app.core.tax_calculator import (
+    DEFAULT_DEPENDENT_DEDUCTION,
+    DEFAULT_PERSONAL_DEDUCTION,
+    DEFAULT_TAX_BRACKETS,
+    brackets_to_config,
+    describe_brackets,
+    get_tax_settings,
+    parse_brackets,
+)
 from app.core.text_utils import strip_emoji
-from app.core.work_calendar import describe_weekdays, get_salary_period, get_work_weekdays, summarize_days
+from app.core.work_calendar import describe_weekdays, fmt_minutes, get_salary_period, get_work_weekdays, summarize_days
 from app.messages import HOLIDAYS_DATA
 from app.services.sound_service import sound_mgr
 from app.ui import theme
 from app.ui.widgets import (
     Dropdown, FormGrid, NavItem, RoundedButton, ScrollFrame, Segmented, Slider, ThemedDialog, ToggleSwitch,
-    entry, label, money_entry, parse_thousands, spinbox,
+    entry, format_thousands, label, money_entry, parse_thousands, spinbox,
 )
 
 # Thứ tự trang cũ (tab index) — giữ để open_control_center(initial_tab=1) vẫn mở đúng trang Tiền lương
@@ -166,11 +175,11 @@ class ControlCenterDialog(ThemedDialog):
         work_cfg = self.app.config.get("work_departure", {})
         c = self._card(page, "Lịch giờ làm", "Nhập theo dạng giờ:phút, ví dụ 08:30.")
         form = FormGrid(c)
-        self.ent_start_time = form.row("Bắt đầu làm", entry(form, width=8, justify="center"))
-        self.ent_mon_fri = form.row("Tan làm thứ 2 – thứ 6", entry(form, width=8, justify="center"))
-        self.ent_sat = form.row("Tan làm thứ 7", entry(form, width=8, justify="center"))
-        self.ent_lunch_start = form.row("Nghỉ trưa từ", entry(form, width=8, justify="center"))
-        self.ent_lunch_end = form.row("Nghỉ trưa đến", entry(form, width=8, justify="center"))
+        self.ent_start_time = form.row("Bắt đầu làm", entry(form, width=8, justify="center", numeric=True))
+        self.ent_mon_fri = form.row("Tan làm thứ 2 – thứ 6", entry(form, width=8, justify="center", numeric=True))
+        self.ent_sat = form.row("Tan làm thứ 7", entry(form, width=8, justify="center", numeric=True))
+        self.ent_lunch_start = form.row("Nghỉ trưa từ", entry(form, width=8, justify="center", numeric=True))
+        self.ent_lunch_end = form.row("Nghỉ trưa đến", entry(form, width=8, justify="center", numeric=True))
         for ent, key, default in ((self.ent_start_time, "start_time", "08:30"), (self.ent_mon_fri, "mon_fri_time", "17:45"),
                                   (self.ent_sat, "sat_time", "16:00"), (self.ent_lunch_start, "lunch_start", "12:00"),
                                   (self.ent_lunch_end, "lunch_end", "13:15")):
@@ -278,7 +287,7 @@ class ControlCenterDialog(ThemedDialog):
         self._btn(cal, "Lịch & ngày nghỉ...", lambda: self.app.open_work_calendar_dialog(on_change=self._on_work_calendar_changed),
                   height=32, font_size=9).pack(side="left", padx=(12, 0))
         form.row("Lịch đi làm", cal)
-        self.ent_sal_hours = form.row("Số giờ làm mỗi ngày", entry(form, width=6, justify="center"))
+        self.ent_sal_hours = form.row("Số giờ làm mỗi ngày", entry(form, width=6, justify="center", numeric=True))
         self.ent_sal_hours.insert(0, str(sal.get("work_hours", 8.0)))
         form.row("Kỳ tính lương", Segmented(form, [("calendar_month", "Tháng dương"), ("payday_cycle", "Theo kỳ nhận lương")],
                                                   self.var_sal_cycle, bg=self.p["surface"]))
@@ -287,21 +296,54 @@ class ControlCenterDialog(ThemedDialog):
         label(c, "Giờ nghỉ trưa chỉnh ở trang Giờ làm & tan làm.", size=9, color="text3", bg=self.p["surface"]).pack(anchor="w", pady=(6, 0))
         self._refresh_work_calendar_label()
 
-        c = self._card(page, "Hệ số tăng ca", "Sau giờ tan làm bấm \"Bắt đầu tăng ca\" trên đồng hồ rồi nhập giờ bắt đầu.")
+        c = self._card(page, "Hệ số tăng ca",
+                       "Tiền tăng ca = giờ × đơn giá giờ × hệ số. Đếm trực tiếp: sau tan làm bấm \"Bắt đầu tăng ca\" trên đồng hồ. "
+                       "Ghi bù / làm thêm ngày nghỉ: chuột phải vào ngày đó trong Lịch đi làm.")
         row = self._row(c, 0)
         self.ent_ot_wd = self._ot_field(row, "Ngày thường", sal.get("ot_multiplier_weekday", 1.5))
-        self.ent_ot_sun = self._ot_field(row, "Chủ nhật", sal.get("ot_multiplier_sunday", 2.0))
+        self.ent_ot_sun = self._ot_field(row, "Ngày nghỉ / CN", sal.get("ot_multiplier_sunday", 2.0))
         self.ent_ot_hol = self._ot_field(row, "Ngày lễ", sal.get("ot_multiplier_holiday", 3.0))
+        self.var_ot_round = tk.BooleanVar(value=bool(sal.get("ot_round_down_minutes", True)))
+        ToggleSwitch(c, "Làm tròn xuống phút quy đổi mỗi ngày (vd 75 phút × 1.5 = 112,5 → 112 phút)",
+                     self.var_ot_round).pack(anchor="w", pady=(10, 0))
+        label(c, "Bật nếu bảng lương công ty tính phút quy đổi là số nguyên (máy chấm công thường làm vậy).",
+              size=9, color="text3", bg=self.p["surface"]).pack(anchor="w", pady=(2, 0))
 
         c = self._card(page, "Bảo hiểm xã hội (ước lượng)")
         ToggleSwitch(c, "Trừ BHXH người lao động khi tính lương Net", self.var_deduct_bhxh).pack(anchor="w")
         form = FormGrid(c)
         base = float(sal.get("bhxh_base") or 0) or float(sal.get("monthly", 15000000))
         self.ent_bhxh_base = form.row("Mức lương đóng BHXH", money_entry(form, width=16, value=base))
-        self.ent_bhxh_rate = form.row("Tỷ lệ người lao động đóng (%)", entry(form, width=6, justify="center"))
+        self.ent_bhxh_rate = form.row("Tỷ lệ người lao động đóng (%)", entry(form, width=6, justify="center", numeric=True))
         self.ent_bhxh_rate.insert(0, str(sal.get("bhxh_rate_pct", 10.5)))
-        form.row("Đồng hồ hiện", Segmented(form, [("gross", "Gross"), ("net", "Net (đã trừ BHXH)")], self.var_clock_display, bg=self.p["surface"]))
+        self.var_bhxh_round = tk.BooleanVar(value=bool(sal.get("bhxh_round_thousand", True)))
+        form.full(ToggleSwitch(form, "Làm tròn tiền đóng tới nghìn (vd 602.700 → 603.000)", self.var_bhxh_round))
         form.pack(fill="x", pady=(6, 0))
+
+        # --- Thuế TNCN ---
+        tax = get_tax_settings(self.app.config)
+        self.var_deduct_tax = tk.BooleanVar(value=tax["enabled"])
+        c = self._card(page, "Thuế thu nhập cá nhân (ước lượng)",
+                       "Thu nhập tính thuế = lương + tăng ca − phần tăng ca được miễn thuế − BHXH − giảm trừ gia cảnh, "
+                       "rồi áp biểu thuế lũy tiến. Số mặc định theo quy định từ năm 2026 — luật đổi thì sửa lại ở đây.")
+        ToggleSwitch(c, "Trừ thuế TNCN khi tính lương Net", self.var_deduct_tax).pack(anchor="w")
+        form = FormGrid(c)
+        self.spin_tax_dep = form.row("Số người phụ thuộc", spinbox(form, 0, 20, width=4, value=tax["dependents"]))
+        self.ent_tax_personal = form.row("Giảm trừ bản thân / tháng", money_entry(form, width=16, value=tax["personal_deduction"]))
+        self.ent_tax_dependent = form.row("Giảm trừ mỗi người phụ thuộc", money_entry(form, width=16, value=tax["dependent_deduction"]))
+        limits, rates = describe_brackets(tax["brackets"])
+        self.ent_tax_limits = form.row("Mốc các bậc (triệu đồng)", entry(form, width=22, numeric=True), hint="vd: 10, 30, 60, 100")
+        self.ent_tax_limits.insert(0, limits)
+        self.ent_tax_rates = form.row("Thuế suất từng bậc (%)", entry(form, width=22, numeric=True), hint="nhiều hơn số mốc 1 bậc")
+        self.ent_tax_rates.insert(0, rates)
+        form.pack(fill="x", pady=(6, 0))
+        self._btn(c, "Về mặc định 2026", self._reset_tax_fields, height=32, font_size=9).pack(anchor="w", pady=(6, 0))
+
+        c = self._card(page, "Hiển thị")
+        form = FormGrid(c)
+        form.row("Đồng hồ hiện", Segmented(form, [("gross", "Gross"), ("net", "Net (trừ BHXH & thuế)")],
+                                           self.var_clock_display, bg=self.p["surface"]))
+        form.pack(fill="x")
 
         c = self._card(page, "Xem trước")
         self.lbl_sal_preview = label(c, "", color="text2", bg=self.p["surface"], justify="left", anchor="w")
@@ -311,11 +353,19 @@ class ControlCenterDialog(ThemedDialog):
                       bg=self.p["bg"], height=40).pack(anchor="w", pady=(4, 0))
         page.after(200, self._refresh_salary_preview)
 
+    def _reset_tax_fields(self):
+        """Đưa giảm trừ gia cảnh & biểu thuế về mặc định 2026 (chưa lưu — bấm Lưu thiết lập lương)."""
+        self.ent_tax_personal.set_value(format_thousands(DEFAULT_PERSONAL_DEDUCTION))
+        self.ent_tax_dependent.set_value(format_thousands(DEFAULT_DEPENDENT_DEDUCTION))
+        limits, rates = describe_brackets(DEFAULT_TAX_BRACKETS)
+        self.ent_tax_limits.set_value(limits)
+        self.ent_tax_rates.set_value(rates)
+
     def _ot_field(self, row, name, value):
         box = tk.Frame(row, bg=self.p["surface"])
         box.pack(side="left", padx=(0, 22))
         label(box, name, size=9, color="text2", bg=self.p["surface"]).pack(anchor="w")
-        e = entry(box, width=6, justify="center")
+        e = entry(box, width=6, justify="center", numeric=True)
         e.insert(0, str(value))
         e.pack(anchor="w", pady=(4, 0))
         return e
@@ -330,6 +380,10 @@ class ControlCenterDialog(ThemedDialog):
                 txt += f", nghỉ {s['off']}"
             if s["extra"]:
                 txt += f", làm thêm {s['extra']}"
+            if s["short_hours"]:
+                txt += f", làm thiếu {s['short_hours']:g}h"
+            if s["ot_minutes"]:
+                txt += f", tăng ca {fmt_minutes(s['ot_minutes'])}"
             self.lbl_work_calendar.configure(text=txt)
         except Exception:
             pass
@@ -372,9 +426,19 @@ class ControlCenterDialog(ThemedDialog):
                 f"{info.get('cycle_label', 'Tháng')}: {v(info.get('month_gross', 0))} gross  ·  {v(info.get('month_net', 0))} net",
             ]
             if info.get("ot_active"):
-                lines.append(f"Tăng ca: {info.get('ot_hours', 0):.2f} giờ ×{info.get('ot_multiplier_used', 1):g} = {v(info.get('ot_earned', 0))}")
+                lines.append(f"Tăng ca: {fmt_minutes(info.get('ot_minutes', 0), long=True)} ×{info.get('ot_multiplier_used', 1):g} = {v(info.get('ot_earned', 0))}")
             if info.get("deduct_bhxh"):
                 lines.append(f"BHXH cả kỳ: {v(info.get('bhxh_month', 0))}  (mức đóng {v(info.get('bhxh_base', 0))} × {info.get('bhxh_rate_pct', 10.5):g}%)")
+            if info.get("bonus_month", 0) > 0:
+                lines.append(f"Tiền thưởng tới hôm nay: +{v(info.get('bonus_month', 0))}")
+            if info.get("penalty_month", 0) > 0:
+                lines.append(f"Bị trừ tiền (phạt) tới hôm nay: −{v(info.get('penalty_month', 0))}")
+            if info.get("tax_enabled"):
+                if info.get("tax_period_full", 0) > 0:
+                    lines.append(f"Thuế TNCN cả kỳ (dự kiến): {v(info.get('tax_period_full', 0))}  ·  "
+                                 f"thu nhập tính thuế {v(info.get('tax_taxable', 0))}")
+                else:
+                    lines.append(f"Thuế TNCN: 0 đ — thu nhập sau BHXH chưa vượt mức giảm trừ {v(info.get('tax_deduction', 0))}")
             self.lbl_sal_preview.configure(text="\n".join(lines))
         except Exception as e:
             try:
@@ -398,6 +462,12 @@ class ControlCenterDialog(ThemedDialog):
             bhxh_rate = float(self.ent_bhxh_rate.get().strip().replace(",", "."))
             if not (0 <= bhxh_rate <= 100):
                 raise ValueError("Tỷ lệ BHXH phải trong khoảng 0–100%")
+            tax_dep = int(self.spin_tax_dep.get().strip() or 0)
+            if not (0 <= tax_dep <= 20):
+                raise ValueError("Số người phụ thuộc phải từ 0 đến 20")
+            tax_personal = parse_thousands(self.ent_tax_personal.get())
+            tax_dependent = parse_thousands(self.ent_tax_dependent.get())
+            tax_brackets = parse_brackets(self.ent_tax_limits.get(), self.ent_tax_rates.get())
 
             self.app.config["payday_day"] = p_val
             sal = self.app.config.setdefault("salary", {})
@@ -406,8 +476,15 @@ class ControlCenterDialog(ThemedDialog):
                 "enabled": self.var_sal_enabled.get(), "show_daily": self.var_sal_show_daily.get(),
                 "show_monthly": self.var_sal_show_monthly.get(), "hidden": self.var_sal_hidden.get(),
                 "ot_multiplier_weekday": ot_wd, "ot_multiplier_sunday": ot_sun, "ot_multiplier_holiday": ot_hol,
+                "ot_round_down_minutes": self.var_ot_round.get(),
                 "deduct_bhxh": self.var_deduct_bhxh.get(), "bhxh_base": bhxh_base, "bhxh_rate_pct": bhxh_rate,
+                "bhxh_round_thousand": self.var_bhxh_round.get(),
                 "clock_display": self.var_clock_display.get(),
+                "tax": {
+                    "enabled": self.var_deduct_tax.get(), "dependents": tax_dep,
+                    "personal_deduction": tax_personal, "dependent_deduction": tax_dependent,
+                    "brackets": brackets_to_config(tax_brackets),
+                },
             })
             self.app.save_config()
             self.app.update_extra_info_visibility()
@@ -1032,6 +1109,7 @@ class ControlCenterDialog(ThemedDialog):
             ("Phần trăm ngày làm", cfg.get("show_progress", True), self._toggle_progress_setting),
             ("CPU & RAM", cfg.get("show_sys_monitor", False), self._toggle_sys_monitor_setting),
             ("Mèo Pixel", cfg.get("show_mascot", True), self._toggle_mascot_cat_setting),
+            ("Mở bảng mới thì ẩn đồng hồ / bảng cũ", cfg.get("hide_clock_with_dialogs", True), self._toggle_hide_with_dialogs_setting),
         ]
         self._toggle_vars = {}
         grid = tk.Frame(c, bg=self.p["surface"])
@@ -1150,6 +1228,16 @@ class ControlCenterDialog(ThemedDialog):
         self.app.config["show_sys_monitor"] = self._var("_toggle_sys_monitor_setting").get()
         self.app.update_extra_info_visibility()
         self.app.save_config()
+
+    def _toggle_hide_with_dialogs_setting(self):
+        """
+        Bật: mở bảng mới thì đồng hồ & bảng cũ tạm ẩn; đóng bảng (nút X) thì bảng trước hiện lại,
+        đóng hết bảng thì đồng hồ hiện lại.
+        """
+        self.app.config["hide_clock_with_dialogs"] = self._var("_toggle_hide_with_dialogs_setting").get()
+        self.app.save_config()
+        if hasattr(self.app, "_refresh_dialog_hide"):
+            self.app._refresh_dialog_hide()
 
     def _toggle_autohide_setting(self):
         val = self._var("_toggle_autohide_setting").get()

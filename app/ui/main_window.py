@@ -16,6 +16,7 @@ from app.core.salary_calculator import calculate_salary_info, get_payday_countdo
 from app.core.system_monitor import get_cpu_usage_percent, get_ram_usage_percent
 from app.core.win32_utils import (
     GlobalHotkeyManager,
+    ShowClockRequest,
     force_topmost,
     get_virtual_screen_rect,
     hide_from_taskbar,
@@ -40,6 +41,7 @@ from app.ui.dialogs.weather_dialog import WeatherForecastDialog
 from app.ui.dialogs.overtime_start_dialog import OvertimeStartDialog
 from app.ui.dialogs.salary_stats_dialog import SalaryStatsDialog
 from app.ui.dialogs.work_calendar_dialog import WorkCalendarDialog
+from app.core.work_calendar import fmt_minutes
 from app.ui import theme
 from app.ui.widgets import RoundedButton, TabularText
 from app.ui.dialogs.youtube_link_dialog import YouTubeLinkDialog
@@ -70,6 +72,12 @@ class FloatingClock:
         self._last_mascot_state = None
         # Popup xem YouTube khi rê chuột vào đồng hồ
         self.youtube = YouTubeOverlay(self)
+        # Mở app lần nữa (double-click run_clock.bat) → bản đang chạy này được gọi hiện đồng hồ lại
+        self._show_request = ShowClockRequest()
+        try:
+            self._show_request.listen()
+        except Exception:
+            pass
 
         # Global Hotkey Manager (Fix F8 click-through lock)
         # Debounce F8: tránh queue nhiều after() khi giữ/spam phím → config lệch với style thật
@@ -312,8 +320,7 @@ class FloatingClock:
         if hasattr(self, "_salary_stats_dialog") and self._salary_stats_dialog:
             try:
                 if self._salary_stats_dialog.winfo_exists():
-                    self._salary_stats_dialog.lift()
-                    self._salary_stats_dialog.focus_force()
+                    self._show_tracked_dialog(self._salary_stats_dialog)
                     return
             except Exception:
                 pass
@@ -327,8 +334,7 @@ class FloatingClock:
             try:
                 if dlg.winfo_exists():
                     dlg.on_change = on_change or dlg.on_change
-                    dlg.lift()
-                    dlg.focus_force()
+                    self._show_tracked_dialog(dlg)
                     return
             except Exception:
                 pass
@@ -346,8 +352,7 @@ class FloatingClock:
         if hasattr(self, "_ot_dialog") and self._ot_dialog:
             try:
                 if self._ot_dialog.winfo_exists():
-                    self._ot_dialog.lift()
-                    self._ot_dialog.focus_force()
+                    self._show_tracked_dialog(self._ot_dialog)
                     return
             except Exception:
                 pass
@@ -360,8 +365,7 @@ class FloatingClock:
         if getattr(self, "_yt_dialog", None):
             try:
                 if self._yt_dialog.winfo_exists():
-                    self._yt_dialog.lift()
-                    self._yt_dialog.focus_force()
+                    self._show_tracked_dialog(self._yt_dialog)
                     return
             except Exception:
                 pass
@@ -392,7 +396,12 @@ class FloatingClock:
         return "break"
 
     def stop_overtime_session(self):
-        clear_ot_session(self.config)
+        # Lưu số phút của phiên vào Lịch đi làm trước khi dừng → không mất tiền tăng ca khi qua ngày
+        try:
+            minutes = self.calculate_salary_info(datetime.now()).get("ot_minutes", 0)
+        except Exception:
+            minutes = 0
+        clear_ot_session(self.config, minutes)
         self.save_config()
         self.update_extra_info_visibility()
 
@@ -437,9 +446,9 @@ class FloatingClock:
             self.ot_btn.pack_forget()
             return
         if ot_active:
-            hrs = s_info.get("ot_hours", 0)
+            mins = s_info.get("ot_minutes", 0)
             mult = s_info.get("ot_multiplier_used", 1)
-            self.ot_btn.configure(text=f"Đang tăng ca {hrs:.2f}h ×{mult:g}", fg=theme.palette()["warn"])
+            self.ot_btn.configure(text=f"Đang tăng ca {fmt_minutes(mins)} ×{mult:g}", fg=theme.palette()["warn"])
         else:
             self.ot_btn.configure(text="Bắt đầu tăng ca  ›", fg=theme.palette()["warn"])
         # Pack sau dòng lương tháng nếu có, không thì sau daily
@@ -450,8 +459,7 @@ class FloatingClock:
         if hasattr(self, "_task_dialog") and self._task_dialog:
             try:
                 if self._task_dialog.winfo_exists():
-                    self._task_dialog.lift()
-                    self._task_dialog.focus_force()
+                    self._show_tracked_dialog(self._task_dialog)
                     return
             except Exception:
                 pass
@@ -462,8 +470,7 @@ class FloatingClock:
         if hasattr(self, "_weather_dialog") and self._weather_dialog:
             try:
                 if self._weather_dialog.winfo_exists():
-                    self._weather_dialog.lift()
-                    self._weather_dialog.focus_force()
+                    self._show_tracked_dialog(self._weather_dialog)
                     return
             except Exception:
                 pass
@@ -500,7 +507,7 @@ class FloatingClock:
         progress = UpdateProgressDialog(self) if interactive else None
         self._update_progress_dialog = progress
         if progress is not None:
-            self._bind_dialog_restore(progress)
+            self._bind_dialog_restore(progress, stack=False)
 
         # Chạy song song 2 việc: kiểm tra bản app mới + cập nhật yt-dlp. Đủ cả 2 kết quả mới báo 1 lần.
         results = {}
@@ -522,19 +529,12 @@ class FloatingClock:
                 if hasattr(self, "_update_dialog") and self._update_dialog:
                     try:
                         if self._update_dialog.winfo_exists():
-                            self._update_dialog.lift()
-                            self._update_dialog.focus_force()
+                            self._show_tracked_dialog(self._update_dialog)
                             return
                     except Exception:
                         pass
                 self._update_dialog = UpdateNotificationDialog(self, update_info, extra_note=yt_note)
-                try:
-                    self._update_dialog.bind(
-                        "<Destroy>",
-                        lambda e: self.root.after(50, self.ensure_window_visible) if e.widget is self._update_dialog else None,
-                    )
-                except Exception:
-                    pass
+                self._bind_dialog_restore(self._update_dialog, stack=False)
                 self.root.after(80, self.ensure_window_visible)
             elif interactive:
                 if err:
@@ -672,6 +672,35 @@ class FloatingClock:
         full = self._full_opacity()
         return max(0.40, full * 0.40)
 
+    def force_show_clock(self):
+        """
+        Bắt đồng hồ hiện lại bằng mọi giá (người dùng mở app lần nữa vì "không thấy đồng hồ đâu"):
+        gỡ hết các cờ tàng hình (video, bảng đang mở, menu kẹt), cất popup video, trả độ đậm & topmost.
+        Các bảng đang mở vẫn giữ nguyên; mở / đóng bảng tiếp thì việc tạm ẩn đồng hồ chạy lại như thường.
+        """
+        if getattr(self, "_is_closing", False):
+            return
+        try:
+            yt = getattr(self, "youtube", None)
+            if yt is not None and getattr(yt, "shown", False):
+                yt._hide()
+        except Exception:
+            pass
+        self._hidden_for_video = False
+        self._hidden_for_dialog = False
+        self._heal_menu_open_flag(force_clear=True)
+        try:
+            if self.root.state() != "normal":
+                self.root.deiconify()
+        except Exception:
+            pass
+        self._set_window_alpha(self._full_opacity())
+        self.ensure_window_visible(restore_alpha=True)
+        try:
+            force_topmost(self.root)
+        except Exception:
+            pass
+
     def hide_clock_for_video(self):
         """Video YouTube đang hiện → đồng hồ tàng hình hẳn (tránh hai lớp chồng nhau gây nhiễu)."""
         self._hidden_for_video = True
@@ -714,8 +743,8 @@ class FloatingClock:
 
     def _set_window_alpha(self, alpha):
         try:
-            if getattr(self, "_hidden_for_video", False):
-                # Đang xem video: mọi nơi muốn chỉnh alpha (auto-hide, đổi opacity...) đều giữ tàng hình
+            if getattr(self, "_hidden_for_video", False) or getattr(self, "_hidden_for_dialog", False):
+                # Đang xem video / đang mở bảng: mọi nơi muốn chỉnh alpha (auto-hide, đổi opacity...) đều giữ tàng hình
                 a = 0.0
             else:
                 a = max(0.15, min(1.0, float(alpha)))
@@ -857,7 +886,10 @@ class FloatingClock:
             self.pomo_ctrl_frame.pack(anchor="center", pady=(4, 2))
 
         self.date_label = tk.Label(self.frame, text="")
-        if self.config.get("show_date", True) and not self.config.get("mini_mode", False):
+        # Dòng ngày tháng chỉ có chữ ở chế độ Đồng hồ — mở app ở chế độ khác (đếm ngược tan làm...)
+        # mà vẫn pack thì nó thành 1 dòng trống, đẩy câu động viên ra xa giờ
+        if (self.config.get("show_date", True) and not self.config.get("mini_mode", False)
+                and self.current_mode == "clock"):
             self.date_label.pack(anchor="center", pady=(0, 2))
 
         self.quote_label = tk.Label(self.frame, text=self.current_quote, cursor="hand2")
@@ -1199,6 +1231,8 @@ class FloatingClock:
 
     def show_mascot_speech_bubble(self, text):
         self._close_mascot_bubble()
+        if getattr(self, "_hidden_for_dialog", False) or getattr(self, "_hidden_for_video", False):
+            return  # đồng hồ đang tạm ẩn → không hiện bong bóng lơ lửng
         try:
             bubble = tk.Toplevel(self.root)
             bubble.withdraw()
@@ -1431,8 +1465,7 @@ class FloatingClock:
         if hasattr(self, "_ctrl_dialog") and self._ctrl_dialog:
             try:
                 if self._ctrl_dialog.winfo_exists():
-                    self._ctrl_dialog.lift()
-                    self._ctrl_dialog.focus_force()
+                    self._show_tracked_dialog(self._ctrl_dialog)
                     if initial_tab is not None:
                         try:
                             self._ctrl_dialog.select_page(initial_tab)
@@ -1778,10 +1811,7 @@ class FloatingClock:
             sound_mgr.play_water_chime()
             try:
                 self._hydration_dialog = HydrationReminderDialog(self.root)
-                self._hydration_dialog.bind(
-                    "<Destroy>",
-                    lambda e: self.root.after(50, self.ensure_window_visible) if e.widget is self._hydration_dialog else None,
-                )
+                self._bind_dialog_restore(self._hydration_dialog, stack=False)
             except Exception:
                 pass
 
@@ -1843,17 +1873,170 @@ class FloatingClock:
                 pass
         return _runner
 
-    def _bind_dialog_restore(self, dialog):
-        """Khi đóng Toplevel con, khôi phục đồng hồ nổi (bug Tk overrideredirect trên Windows)."""
+    def _bind_dialog_restore(self, dialog, stack=True):
+        """
+        Khi đóng Toplevel con, khôi phục đồng hồ nổi (bug Tk overrideredirect trên Windows).
+        Đồng thời ghi nhận bảng đang mở → tạm ẩn đồng hồ cho đỡ rối (xem _refresh_dialog_hide).
+        add="+": giữ nguyên các <Destroy> riêng của hộp thoại (hủy đăng ký theme, đóng hộp con...).
+        """
         if not dialog:
             return
         try:
             dialog.bind(
                 "<Destroy>",
                 lambda e, d=dialog: self.root.after(50, self.ensure_window_visible) if e.widget is d else None,
+                add="+",
             )
         except Exception:
             pass
+        self._track_dialog(dialog, stack=stack)
+
+    # ---------------- 🙈 XẾP CHỒNG BẢNG: MỞ BẢNG MỚI → ẨN BẢNG CŨ / ĐỒNG HỒ ----------------
+    def _dialog_stack_enabled(self):
+        return bool(self.config.get("hide_clock_with_dialogs", True))
+
+    def _track_dialog(self, dialog, stack=True):
+        """
+        Ghi nhận 1 bảng / hộp thoại đang mở:
+        - Còn bảng nào đang hiện → đồng hồ tạm tàng hình; đóng hết / thu nhỏ hết → đồng hồ hiện lại.
+        - stack=True (bảng người dùng tự mở): bảng đang ở trên cùng tạm ẩn đi, đóng bảng mới (nút X)
+          thì bảng trước đó hiện lại. stack=False (bảng tự bật lên: nhắc uống nước, cập nhật...)
+          thì không ẩn bảng đang dùng.
+        """
+        if not hasattr(self, "_tracked_dialogs"):
+            self._tracked_dialogs = set()
+        if not hasattr(self, "_dialog_stack"):
+            self._dialog_stack = []
+        self._tracked_dialogs.add(dialog)
+        if stack:
+            prev = self._top_stack_dialog()
+            self._dialog_stack.append(dialog)
+            if prev is not None and prev is not dialog and self._dialog_stack_enabled():
+                self._stash_dialog(prev)
+        try:
+            for seq in ("<Map>", "<Unmap>"):
+                dialog.bind(seq, lambda e, d=dialog: self._refresh_dialog_hide() if e.widget is d else None, add="+")
+            dialog.bind(
+                "<Destroy>",
+                lambda e, d=dialog: self._on_tracked_dialog_closed(d) if e.widget is d else None,
+                add="+",
+            )
+        except Exception:
+            pass
+        self._refresh_dialog_hide()
+
+    @staticmethod
+    def _dialog_alive(dialog):
+        try:
+            return bool(dialog.winfo_exists())
+        except Exception:
+            return False
+
+    def _top_stack_dialog(self):
+        """Bảng trên cùng của chồng (còn tồn tại), không có → None."""
+        stack = getattr(self, "_dialog_stack", [])
+        stack[:] = [d for d in stack if self._dialog_alive(d)]
+        return stack[-1] if stack else None
+
+    def _stash_dialog(self, dialog):
+        """Tạm cất 1 bảng (withdraw — không xuất hiện ở taskbar), nhớ lại để hiện ra sau."""
+        try:
+            if dialog.state() == "normal":
+                dialog.withdraw()
+                if not hasattr(self, "_stashed_dialogs"):
+                    self._stashed_dialogs = set()
+                self._stashed_dialogs.add(dialog)
+        except Exception:
+            pass
+
+    def _unstash_dialog(self, dialog, focus=True):
+        """Hiện lại bảng đã tạm cất (hoặc đang thu nhỏ), đưa lên trên & lấy focus."""
+        getattr(self, "_stashed_dialogs", set()).discard(dialog)
+        try:
+            if dialog.state() != "normal":
+                dialog.deiconify()
+            dialog.lift()
+            if focus:
+                dialog.focus_force()
+        except Exception:
+            pass
+
+    def _show_tracked_dialog(self, dialog):
+        """
+        Mở lại 1 bảng đang có sẵn (bấm menu lần nữa): đưa nó lên đầu chồng, bảng đang ở trên cùng tạm cất.
+        Bảng đã bị cất / thu nhỏ cũng hiện ra được (lift() thường không làm được việc này).
+        """
+        stack = getattr(self, "_dialog_stack", [])
+        top = self._top_stack_dialog()
+        if dialog in stack and top is not dialog:
+            stack.remove(dialog)
+            stack.append(dialog)
+            if top is not None and self._dialog_stack_enabled():
+                self._stash_dialog(top)
+        self._unstash_dialog(dialog)
+        self._refresh_dialog_hide()
+
+    def _on_tracked_dialog_closed(self, dialog):
+        """Đóng 1 bảng: nếu nó đang trên cùng → hiện lại bảng ngay trước đó; hết bảng → đồng hồ hiện lại."""
+        getattr(self, "_tracked_dialogs", set()).discard(dialog)
+        getattr(self, "_stashed_dialogs", set()).discard(dialog)
+        stack = getattr(self, "_dialog_stack", [])
+        was_top = bool(stack) and stack[-1] is dialog
+        if dialog in stack:
+            stack.remove(dialog)
+        if was_top and not getattr(self, "_is_closing", False):
+            prev = self._top_stack_dialog()
+            if prev is not None and prev in getattr(self, "_stashed_dialogs", set()):
+                self._unstash_dialog(prev)
+        try:
+            self.root.after(60, self._refresh_dialog_hide)
+        except Exception:
+            pass
+
+    def _restore_all_stashed_dialogs(self):
+        """Tắt tính năng xếp chồng → trả lại mọi bảng đang bị cất."""
+        for d in list(getattr(self, "_stashed_dialogs", set())):
+            if self._dialog_alive(d):
+                self._unstash_dialog(d, focus=False)
+        self._stashed_dialogs = set()
+
+    def _any_tracked_dialog_showing(self):
+        """Còn bảng nào đang hiện trên màn hình không (bảng thu nhỏ / đang cất / đã đóng thì không tính)."""
+        alive = set()
+        showing = False
+        for d in getattr(self, "_tracked_dialogs", set()):
+            if not self._dialog_alive(d):
+                continue
+            alive.add(d)
+            try:
+                if d.state() == "normal" and d.winfo_viewable():
+                    showing = True
+            except Exception:
+                continue
+        self._tracked_dialogs = alive
+        return showing
+
+    def _refresh_dialog_hide(self):
+        """Ẩn / hiện đồng hồ theo các bảng đang mở (tắt được ở Bảng điều khiển → Trên đồng hồ)."""
+        if getattr(self, "_is_closing", False):
+            return
+        if not self._dialog_stack_enabled():
+            self._restore_all_stashed_dialogs()
+        want_hide = self._dialog_stack_enabled() and self._any_tracked_dialog_showing()
+        was_hidden = getattr(self, "_hidden_for_dialog", False)
+        if want_hide == was_hidden:
+            return
+        self._hidden_for_dialog = want_hide
+        if want_hide:
+            self._close_mascot_bubble()
+            self._set_window_alpha(0.0)
+        else:
+            # Mở bảng từ menu chuột phải hay làm cờ "menu đang mở" kẹt lại → ensure_window_visible bỏ qua
+            # → đồng hồ giữ nguyên tàng hình như bị tắt. Gỡ cờ & trả alpha TRỰC TIẾP trước cho chắc.
+            self._heal_menu_open_flag()
+            self._set_window_alpha(self._full_opacity())
+            self._sync_autohide_alpha()
+            self.ensure_window_visible(restore_alpha=True)
 
     def _safe_messagebox(self, kind, title, message):
         """
@@ -1906,10 +2089,15 @@ class FloatingClock:
         if getattr(self, "_is_closing", False):
             return
         # Đang mở context menu: không ép topmost kẻo đè menu xuống dưới đồng hồ
+        # (gỡ cờ kẹt trước — menu đã đóng mà cờ còn True thì đồng hồ không bao giờ được khôi phục)
+        self._heal_menu_open_flag()
         if getattr(self, "_is_menu_open", False):
             return
         # Đang xem video YouTube: đồng hồ cố ý tàng hình & nằm dưới video → không ép topmost / khôi phục alpha
         if getattr(self, "_hidden_for_video", False):
+            return
+        # Đang mở bảng (Bảng điều khiển, Lịch đi làm...): đồng hồ cố ý tạm ẩn → để yên
+        if getattr(self, "_hidden_for_dialog", False):
             return
         try:
             if not self.root.winfo_exists():
@@ -1984,6 +2172,11 @@ class FloatingClock:
             if cur_sec - int(getattr(self, "_last_visibility_check", 0)) >= 4:
                 self._last_visibility_check = cur_sec
                 self.ensure_window_visible()
+
+            # Có người mở app lần nữa → bắt đồng hồ hiện lại
+            req = getattr(self, "_show_request", None)
+            if req is not None and req.poll():
+                self.force_show_clock()
 
             self.check_alarms(now)
             self.check_target_time(now)

@@ -1,18 +1,32 @@
 """
 Salary calculation and Payday Countdown Engine
-Hỗ trợ tăng ca (OT session), BHXH NLĐ ước lượng, gross/net trên đồng hồ.
+Hỗ trợ tăng ca (OT session), BHXH NLĐ ước lượng, thuế TNCN ước lượng, gross/net trên đồng hồ.
 """
 import calendar
+import math
 from datetime import datetime, timedelta
 from app.core.holidays import find_holiday
 from app.core.work_calendar import (
     STATUS_HOLIDAY,
     STATUS_OFF,
     STATUS_WORK,
+    add_ot_minutes,
+    fmt_minutes,
+    fmt_short_money,
+    get_day_ot_minutes,
     get_day_status,
+    get_ot_multiplier,
     get_salary_period,
+    get_day_bonus,
+    get_day_penalty,
+    get_short_work_hours,
+    get_stored_ot_minutes,
+    get_work_weekdays,
+    estimate_period_pay,
+    ot_units,
     summarize_days,
 )
+from app.core.tax_calculator import compute_income_tax, get_tax_settings
 from app.messages import SALARY_TEXTS
 
 
@@ -77,16 +91,13 @@ def is_scheduled_workday(now, config):
 
 def resolve_ot_multiplier(now, config):
     """
-    Chọn hệ số OT theo ngày: lễ > CN > ngày thường.
+    Chọn hệ số OT theo ngày: lễ > ngày nghỉ hằng tuần (ngoài Lịch đi làm, vd: CN / T7 nghỉ) > ngày thường.
     Trả (multiplier, kind_label).
     """
-    sal = config.get("salary", {})
-    is_hol, hol_name = is_holiday_date(now, config)
-    if is_hol:
-        return float(sal.get("ot_multiplier_holiday", 3.0)), f"Ngày lễ ({hol_name})" if hol_name else "Ngày lễ"
-    if now.weekday() == 6:
-        return float(sal.get("ot_multiplier_sunday", 2.0)), "Chủ nhật"
-    return float(sal.get("ot_multiplier_weekday", 1.5)), "Ngày thường"
+    try:
+        return get_ot_multiplier(now, config)
+    except Exception:
+        return float(config.get("salary", {}).get("ot_multiplier_weekday", 1.5)), "Ngày thường"
 
 
 def _normalize_ot_time_str(raw):
@@ -135,11 +146,67 @@ def set_ot_start(config, start_time_str, now=None):
     return norm
 
 
-def clear_ot_session(config):
-    """Dừng phiên tăng ca."""
+def clear_ot_session(config, record_minutes=0):
+    """
+    Dừng phiên tăng ca.
+    record_minutes: số phút tăng ca (nguyên) của phiên vừa dừng → cộng vào Lịch đi làm của ngày đó,
+    để qua ngày mới tiền tăng ca vẫn được giữ trong lũy kế kỳ lương.
+    """
     sal = config.setdefault("salary", {})
+    ot_date = sal.get("ot_date", "") or ""
+    try:
+        minutes = int(record_minutes or 0)
+    except (TypeError, ValueError):
+        minutes = 0
+    if ot_date and minutes > 0:
+        try:
+            add_ot_minutes(config, datetime.strptime(ot_date, "%Y-%m-%d").date(), minutes)
+        except Exception:
+            pass
     sal["ot_start"] = None
     sal["ot_date"] = ""
+
+
+def get_bhxh_settings(config):
+    """
+    BHXH người lao động: (có trừ không, mức lương đóng, tỷ lệ %, số tiền đóng cả tháng).
+    Bật "bhxh_round_thousand" (mặc định): số tiền đóng làm tròn tới nghìn gần nhất.
+    """
+    sal = config.get("salary", {}) or {}
+    deduct = bool(sal.get("deduct_bhxh", True))
+    try:
+        base = float(sal.get("bhxh_base") or 0)
+    except (TypeError, ValueError):
+        base = 0.0
+    if base <= 0:
+        try:
+            base = float(sal.get("monthly", 15000000) or 0)
+        except (TypeError, ValueError):
+            base = 0.0
+    try:
+        rate = float(sal.get("bhxh_rate_pct", 10.5))
+    except (TypeError, ValueError):
+        rate = 10.5
+    amount = base * rate / 100.0 if deduct else 0.0
+    if amount and sal.get("bhxh_round_thousand", True):
+        # Làm tròn tới nghìn gần nhất như bảng lương (602.700 → 603.000, 602.400 → 602.000)
+        amount = math.floor(amount / 1000.0 + 0.5) * 1000.0
+    return deduct, base, rate, amount
+
+
+def estimate_period_net(start, end, config, extra_gross=0.0, extra_exempt=0.0):
+    """
+    Ước tính cả kỳ lương theo Lịch đi làm: gross → trừ BHXH → trừ thuế TNCN → trừ tiền phạt → thực nhận.
+    (Tiền phạt / khấu trừ không làm giảm thu nhập tính thuế.)
+    extra_gross / extra_exempt: tiền tăng ca đang đếm trên đồng hồ (chưa ghi vào lịch) và phần miễn thuế của nó.
+    """
+    pay = estimate_period_pay(start, end, config)
+    gross = pay["gross"] + float(extra_gross or 0)
+    _deduct, _base, _rate, bhxh = get_bhxh_settings(config)
+    tax = compute_income_tax(gross, pay["tax_exempt"] + float(extra_exempt or 0), bhxh, config)
+    penalty = pay["penalty"]
+    return {"pay": pay, "gross": gross, "bhxh": bhxh, "tax": tax, "penalty": penalty,
+            "net": gross - bhxh - tax["tax"] - penalty}
 
 
 def _fmt_vnd(amount):
@@ -171,6 +238,8 @@ def calculate_salary_info(now, config, get_today_departure_func):
 
     daily_rate = monthly / standard_days
     hourly_rate = daily_rate / work_hours if work_hours > 0 else 0.0
+    # Tăng ca tính theo PHÚT nguyên: tiền = số phút × đơn giá phút × hệ số
+    minute_rate = hourly_rate / 60.0
 
     work_cfg = config.get("work_departure", {
         "start_time": "08:30",
@@ -249,14 +318,28 @@ def calculate_salary_info(now, config, get_today_departure_func):
         today_hourly_rate = hourly_rate
 
     # Lũy kế kỳ lương tới hôm qua: số ngày được tính lương (đi làm + nghỉ lễ), đã trừ ngày đánh dấu nghỉ
+    # + tiền tăng ca / ngày làm thêm đã nhập trong Lịch đi làm (giờ × hệ số) − giờ làm thiếu
     yesterday = now.date() - timedelta(days=1)
     if yesterday >= period_start:
-        past_work_days = summarize_days(period_start, yesterday, config)["paid"]
+        past_sum = summarize_days(period_start, yesterday, config)
+        past_work_days = past_sum["paid"]
+        past_ot_pay = past_sum["ot_units"] * minute_rate
+        past_short_pay = past_sum["short_hours"] * hourly_rate
+        past_penalty = past_sum["penalty"]
+        past_bonus = past_sum["bonus"]
     else:
         past_work_days = 0
+        past_ot_pay = 0.0
+        past_short_pay = 0.0
+        past_penalty = 0.0
+        past_bonus = 0.0
 
     # Trạng thái hôm nay theo Lịch đi làm
-    today_status = get_day_status(now, config)
+    weekdays = get_work_weekdays(config)
+    today_status = get_day_status(now, config, weekdays)
+    today_planned = now.weekday() in weekdays
+    # Hôm nay là ngày làm thêm ngoài lịch (vd: CN) → cả ngày tính theo giờ × hệ số ngày nghỉ
+    is_extra_day = today_status == STATUS_WORK and not today_planned
     # "is_weekend" = hôm nay nghỉ không lương (cuối tuần, hoặc ngày đã đánh dấu nghỉ)
     is_weekend = today_status == STATUS_OFF
     is_holiday, _holiday_name = is_holiday_date(now, config)
@@ -270,14 +353,38 @@ def calculate_salary_info(now, config, get_today_departure_func):
         worked_hours = 0.0
         is_lunch = False
 
+    # Hôm nay đi làm thiếu giờ (về sớm / nghỉ nửa buổi): chỉ đếm tới số giờ đã nhập
+    today_short_hours = None
+    if today_status == STATUS_WORK and today_planned:
+        today_short_hours = get_short_work_hours(now, config)
+        if today_short_hours is not None:
+            cap = today_short_hours * hourly_rate
+            daily_earned = cap if now >= dt_end else min(daily_earned, cap)
+
+    day_mult, day_kind = resolve_ot_multiplier(now, config)
+    extra_day_minutes = 0
+    if is_extra_day:
+        # Ngày làm thêm: đếm theo phút đã làm trong ca, tối đa số phút đã nhập cho ngày đó
+        extra_day_minutes = get_day_ot_minutes(now, config, weekdays, today_status)
+        worked_min = int(worked_hours * 60)
+        paid_minutes = extra_day_minutes if now >= dt_end else min(worked_min, extra_day_minutes)
+        daily_earned = ot_units(paid_minutes, day_mult, config) * minute_rate
+
+    # Số phút tăng ca đã nhập sẵn cho hôm nay trong Lịch đi làm (ngày đi làm theo lịch / ngày lễ)
+    today_logged_ot_minutes = 0
+    if not is_extra_day and today_status != STATUS_OFF:
+        today_logged_ot_minutes = get_stored_ot_minutes(now, config) or 0
+    today_logged_ot_pay = ot_units(today_logged_ot_minutes, day_mult, config) * minute_rate
+
     # --- Tăng ca (OT session) ---
     ot_start_raw = sal_cfg.get("ot_start")
     ot_date = sal_cfg.get("ot_date", "") or ""
     ot_active = False
     ot_earned = 0.0
     ot_hours = 0.0
+    ot_minutes = 0
     ot_start_display = ""
-    ot_mult, ot_kind = resolve_ot_multiplier(now, config)
+    ot_mult, ot_kind = day_mult, day_kind
 
     if ot_date == today_str and ot_start_raw:
         norm_ot = _normalize_ot_time_str(ot_start_raw)
@@ -289,8 +396,13 @@ def calculate_salary_info(now, config, get_today_departure_func):
                 if not is_weekend and not is_holiday and dt_ot < dt_end:
                     dt_ot = dt_end
                 ot_sec = max(0.0, (now - dt_ot).total_seconds())
-                ot_hours = ot_sec / 3600.0
-                ot_earned = ot_hours * hourly_rate * ot_mult
+                # Tính theo phút nguyên: đủ phút nào cộng tiền phút đó (khớp với số phút lưu khi dừng)
+                ot_minutes = int(ot_sec // 60)
+                ot_hours = ot_minutes / 60.0
+                # Làm tròn phút quy đổi theo CẢ NGÀY (phút đã ghi + phút đang đếm), phần của phiên = tổng − đã ghi
+                day_units = ot_units(today_logged_ot_minutes + ot_minutes, ot_mult, config)
+                logged_units = ot_units(today_logged_ot_minutes, ot_mult, config)
+                ot_earned = max(0.0, day_units - logged_units) * minute_rate
                 ot_active = True
                 ot_start_display = dt_ot.strftime("%H:%M")
             except Exception:
@@ -301,22 +413,21 @@ def calculate_salary_info(now, config, get_today_departure_func):
         now >= dt_end or is_weekend or is_holiday
     )
 
-    daily_gross = daily_earned + ot_earned
-    # Tháng: past đầy đủ + gross hôm nay (không cap cứng bỏ OT — cap soft bằng monthly*1.5 nếu cần)
-    month_base = past_work_days * daily_rate
+    # Tiền thưởng đã ghi trong Lịch đi làm: cộng vào thu nhập hôm nay & cả kỳ (có tính thuế TNCN)
+    today_bonus, today_bonus_note, _today_bonus_tax_free = get_day_bonus(now, config)
+    month_bonus = past_bonus + today_bonus
+    daily_gross = daily_earned + today_logged_ot_pay + ot_earned + today_bonus
+    # Kỳ lương: ngày công đã qua + tăng ca đã qua + gross hôm nay
+    month_base = max(0.0, past_work_days * daily_rate - past_short_pay) + past_ot_pay + past_bonus
     month_gross = month_base + daily_gross
 
     # --- BHXH NLĐ ước lượng ---
-    deduct_bhxh = bool(sal_cfg.get("deduct_bhxh", True))
-    bhxh_base = float(sal_cfg.get("bhxh_base") or 0)
-    if bhxh_base <= 0:
-        bhxh_base = monthly
-    bhxh_rate_pct = float(sal_cfg.get("bhxh_rate_pct", 10.5))
-    bhxh_month_full = bhxh_base * (bhxh_rate_pct / 100.0) if deduct_bhxh else 0.0
+    deduct_bhxh, bhxh_base, bhxh_rate_pct, bhxh_month_full = get_bhxh_settings(config)
 
     progress = 0.0
     if monthly > 0:
-        progress = max(0.0, min(1.0, month_gross / monthly))
+        # Tiến độ trừ BHXH theo lương làm ra (không tính thưởng — BHXH đóng trên mức lương cố định)
+        progress = max(0.0, min(1.0, (month_gross - month_bonus) / monthly))
     bhxh_month = bhxh_month_full * progress if deduct_bhxh else 0.0
     # Phần BHXH quy cho hôm nay theo tỷ lệ gross ngày / gross tháng
     if deduct_bhxh and month_gross > 0:
@@ -324,23 +435,56 @@ def calculate_salary_info(now, config, get_today_departure_func):
     else:
         bhxh_daily = 0.0
 
-    daily_net = daily_gross - bhxh_daily
-    month_net = month_gross - bhxh_month
+    # --- Thuế TNCN ước lượng ---
+    # Thuế lũy tiến tính trên CẢ KỲ (dự kiến đi làm đủ theo Lịch đi làm + tăng ca đã ghi + phiên đang đếm),
+    # rồi trừ dần theo tiến độ lương như BHXH. Tính trên số đã kiếm tới hôm nay thì đầu kỳ thuế luôn = 0 → sai.
+    tax_settings = get_tax_settings(config)
+    tax_enabled = tax_settings["enabled"]
+    tax_period = {"tax": 0.0, "taxable": 0.0, "deduction": 0.0, "exempt": 0.0, "parts": []}
+    projected_gross = month_gross
+    tax_month = tax_daily = 0.0
+    if tax_enabled:
+        session_exempt = max(0.0, ot_earned - ot_minutes * minute_rate) if ot_active else 0.0
+        proj = estimate_period_net(period_start, period_end, config, ot_earned, session_exempt)
+        projected_gross = max(proj["gross"], month_gross)
+        tax_period = compute_income_tax(projected_gross, proj["tax"]["exempt"], bhxh_month_full, config, tax_settings)
+        if projected_gross > 0:
+            tax_month = tax_period["tax"] * min(1.0, month_gross / projected_gross)
+        if month_gross > 0:
+            tax_daily = tax_month * (daily_gross / month_gross)
+
+    # Net = gross − BHXH − thuế (khoản nào tắt thì = 0)
+    # Tiền bị trừ (phạt / khấu trừ) đã ghi trong Lịch đi làm: hôm nay & cả kỳ tới hôm nay
+    # — trừ thẳng vào số tiền nhận được, không ảnh hưởng BHXH / thuế
+    today_penalty, today_penalty_note = get_day_penalty(now, config)
+    month_penalty = past_penalty + today_penalty
+
+    daily_net = daily_gross - bhxh_daily - tax_daily - today_penalty
+    month_net = month_gross - bhxh_month - tax_month - month_penalty
 
     clock_display = sal_cfg.get("clock_display", "gross")
     if clock_display not in ("gross", "net"):
         clock_display = "gross"
-    if not deduct_bhxh:
-        # net = gross khi tắt trừ
-        daily_net = daily_gross
-        month_net = month_gross
 
-    daily_show = daily_net if clock_display == "net" else daily_gross
-    month_show = month_net if clock_display == "net" else month_gross
+    daily_show = daily_net if clock_display == "net" else daily_gross - today_penalty
+    month_show = month_net if clock_display == "net" else month_gross - month_penalty
     pct_month = (month_show / monthly) * 100.0 if monthly > 0 else 0.0
 
     is_hidden = sal_cfg.get("hidden", False)
-    ot_tag = f"  ·  tăng ca ×{ot_mult:g}" if ot_active and ot_earned > 0 else ""
+    if ot_active and ot_earned > 0:
+        ot_tag = f"  ·  tăng ca ×{ot_mult:g}"
+    elif is_extra_day:
+        ot_tag = f"  ·  làm thêm ×{day_mult:g}"
+    elif today_logged_ot_minutes > 0:
+        ot_tag = f"  ·  tăng ca {fmt_minutes(today_logged_ot_minutes)} ×{day_mult:g}"
+    else:
+        ot_tag = ""
+    if today_short_hours is not None:
+        ot_tag = f"  ·  làm {today_short_hours:g}h" + ot_tag
+    if today_penalty > 0:
+        ot_tag += f"  ·  bị trừ {fmt_short_money(today_penalty)}"
+    if today_bonus > 0:
+        ot_tag += f"  ·  thưởng {fmt_short_money(today_bonus)}"
 
     if is_hidden:
         daily_str = SALARY_TEXTS["hidden_daily"]
@@ -353,7 +497,7 @@ def calculate_salary_info(now, config, get_today_departure_func):
         month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     elif (is_weekend or is_holiday) and ot_active:
         # Ngày nghỉ đi làm: toàn bộ là tăng ca, không có tiến độ ca thường
-        daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}{ot_tag}  ·  tăng ca {ot_hours:.2f}h"
+        daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}{ot_tag}  ·  tăng ca {fmt_minutes(ot_minutes)}"
         month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     elif now < dt_start and not ot_active:
         daily_str = SALARY_TEXTS["before_work"].format(start_time=st_str[:5])
@@ -367,9 +511,9 @@ def calculate_salary_info(now, config, get_today_departure_func):
         pct_day = 100.0 if not is_weekend else 0.0
         after_txt = SALARY_TEXTS["after_work"]
         if ot_active:
-            daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}{ot_tag}  ·  tăng ca {ot_hours:.2f}h"
+            daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}{ot_tag}  ·  tăng ca {fmt_minutes(ot_minutes)}"
         else:
-            daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}  ·  {after_txt}"
+            daily_str = f"Hôm nay  {_fmt_vnd(daily_show)}{ot_tag}  ·  {after_txt}"
         month_str = f"{cycle_label}  {_fmt_vnd(month_show)}  ·  {pct_month:.1f}%"
     else:
         pct_day = (worked_hours / today_scheduled_hours) * 100.0 if today_scheduled_hours > 0 else 0.0
@@ -399,6 +543,14 @@ def calculate_salary_info(now, config, get_today_departure_func):
         "period_paid_days": period_sum["paid"],
         "period_off_days": period_sum["off"],
         "period_extra_days": period_sum["extra"],
+        "period_ot_minutes": period_sum["ot_minutes"],
+        "past_ot_pay": past_ot_pay,
+        "is_extra_day": is_extra_day,
+        "extra_day_minutes": extra_day_minutes,
+        "today_logged_ot_minutes": today_logged_ot_minutes,
+        "today_logged_ot_pay": today_logged_ot_pay,
+        "today_short_hours": today_short_hours,
+        "period_short_hours": period_sum["short_hours"],
         "period_start": period_start,
         "period_end": period_end,
         "today_status": today_status,
@@ -410,9 +562,27 @@ def calculate_salary_info(now, config, get_today_departure_func):
         "bhxh_daily": bhxh_daily,
         "bhxh_month": bhxh_month,
         "bhxh_month_full": bhxh_month_full,
+        "tax_enabled": tax_enabled,
+        "tax_daily": tax_daily,
+        "tax_month": tax_month,
+        "tax_period_full": tax_period["tax"],
+        "tax_taxable": tax_period["taxable"],
+        "tax_deduction": tax_period["deduction"],
+        "tax_exempt": tax_period["exempt"],
+        "tax_parts": tax_period["parts"],
+        "tax_dependents": tax_settings["dependents"],
+        "projected_gross": projected_gross,
+        "penalty_today": today_penalty,
+        "penalty_today_note": today_penalty_note,
+        "penalty_month": month_penalty,
+        "bonus_today": today_bonus,
+        "bonus_today_note": today_bonus_note,
+        "bonus_month": month_bonus,
         "ot_active": ot_active,
         "ot_earned": ot_earned,
         "ot_hours": ot_hours,
+        "ot_minutes": ot_minutes,
+        "minute_rate": minute_rate,
         "ot_start_display": ot_start_display,
         "ot_multiplier_used": ot_mult,
         "ot_kind": ot_kind,

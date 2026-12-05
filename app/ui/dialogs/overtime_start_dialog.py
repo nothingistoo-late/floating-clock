@@ -33,7 +33,7 @@ class OvertimeStartDialog(ThemedDialog):
         row = tk.Frame(body, bg=self.p["surface"])
         row.pack(fill="x", pady=(18, 0))
         label(row, "Giờ bắt đầu", size=10, color="text2").pack(side="left")
-        self.ent_time = entry(row, width=7, size=14, justify="center")
+        self.ent_time = entry(row, width=7, size=14, justify="center", numeric=True)
         self.ent_time.pack(side="left", padx=(12, 0))
         self.ent_time.insert(0, self._time)
         label(row, f"Hệ số hôm nay  ×{self._mult:g}  ({self._kind})", size=10, color="warn").pack(side="right")

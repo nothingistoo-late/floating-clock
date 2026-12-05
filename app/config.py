@@ -96,6 +96,10 @@ DEFAULT_CONFIG = {
         "work_days": 22,            # (cũ) chỉ dùng để suy ra work_weekdays cho config đời trước
         "work_weekdays": [0, 1, 2, 3, 4],   # Lịch đi làm cố định: 0 = T2 ... 6 = CN
         "day_overrides": {},        # {"YYYY-MM-DD": "off" | "work"} — ngày nghỉ / làm thêm khác lịch
+        "day_work_hours": {},       # {"YYYY-MM-DD": giờ} — ngày đi làm thiếu giờ (về sớm / nửa buổi)
+        "day_bonuses": {},          # {"YYYY-MM-DD": {"amount": tiền, "note": lý do, "tax_free": true?}} — tiền thưởng
+        "day_penalties": {},        # {"YYYY-MM-DD": {"amount": tiền, "note": lý do}} — tiền bị trừ (phạt / khấu trừ)
+        "day_ot_minutes": {},       # {"YYYY-MM-DD": phút} — phút tăng ca / phút làm ngày làm thêm (× hệ số)
         "work_hours": 8.0,
         "calc_cycle": "calendar_month",  # "calendar_month" hoặc "payday_cycle"
         "hidden": False,
@@ -103,13 +107,24 @@ DEFAULT_CONFIG = {
         "ot_multiplier_weekday": 1.5,
         "ot_multiplier_sunday": 2.0,
         "ot_multiplier_holiday": 3.0,
+        "ot_round_down_minutes": True,  # phút quy đổi (phút × hệ số) mỗi ngày làm tròn xuống, như bảng lương chấm công
         "ot_start": None,           # "HH:MM:SS" hoặc null
         "ot_date": "",              # YYYY-MM-DD — reset session khi đổi ngày
         # BHXH NLĐ (ước lượng realtime)
         "deduct_bhxh": True,
         "bhxh_base": 0,             # 0 = dùng monthly
         "bhxh_rate_pct": 10.5,
-        # Hiển thị trên đồng hồ: "gross" | "net"
+        "bhxh_round_thousand": True,   # tiền đóng BHXH làm tròn tới nghìn gần nhất (602.700 → 603.000)
+        # Thuế TNCN (ước lượng) — mặc định theo quy định từ kỳ tính thuế 2026, sửa được ở tab Tiền Lương
+        "tax": {
+            "enabled": False,
+            "dependents": 0,                     # số người phụ thuộc
+            "personal_deduction": 15500000,      # giảm trừ bản thân / tháng
+            "dependent_deduction": 6200000,      # giảm trừ mỗi người phụ thuộc / tháng
+            # [mốc trên của bậc (đ) | null = không giới hạn, thuế suất %]
+            "brackets": [[10000000, 5], [30000000, 10], [60000000, 20], [100000000, 30], [None, 35]],
+        },
+        # Hiển thị trên đồng hồ: "gross" | "net" (net = đã trừ BHXH và thuế nếu bật)
         "clock_display": "gross",
     },
     # Focus MIT Task (Mục tiêu quan trọng trong ngày)
@@ -126,6 +141,7 @@ DEFAULT_CONFIG = {
     "show_sys_monitor": False,
     # Auto-Hide on edge (Tự thu gọn khi rời chuột)
     "auto_hide": False,
+    "hide_clock_with_dialogs": True,   # mở bảng (Bảng điều khiển, Lịch đi làm...) → tạm ẩn đồng hồ, đóng hết thì hiện lại
     # Weather Forecast (Dự báo thời tiết Open-Meteo)
     "weather": {
         "enabled": True,

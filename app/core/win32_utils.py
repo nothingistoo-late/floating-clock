@@ -308,6 +308,66 @@ class SingleInstanceMutex:
 
 
 
+class ShowClockRequest:
+    """
+    "Chuông gọi" giữa 2 tiến trình: mở app lần nữa (double-click run_clock.bat) khi app đang chạy
+    → bản mới rung chuông (SetEvent) rồi thoát, bản đang chạy nghe chuông → bắt đồng hồ hiện lại
+    (kể cả khi đang tàng hình vì cờ ẩn bị kẹt).
+    Dùng Named Event auto-reset: mỗi lần rung chỉ được xử lý 1 lần.
+    """
+    EVENT_NAME = "Local\\TopFloatingClock_ShowRequest"
+    EVENT_MODIFY_STATE = 0x0002
+    WAIT_OBJECT_0 = 0
+
+    def __init__(self):
+        self._handle = None
+        self._k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._k32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+        self._k32.CreateEventW.restype = wintypes.HANDLE
+        self._k32.OpenEventW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        self._k32.OpenEventW.restype = wintypes.HANDLE
+        self._k32.SetEvent.argtypes = [wintypes.HANDLE]
+        self._k32.SetEvent.restype = wintypes.BOOL
+        self._k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        self._k32.WaitForSingleObject.restype = wintypes.DWORD
+        self._k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        self._k32.CloseHandle.restype = wintypes.BOOL
+
+    def listen(self):
+        """Bản đang chạy: tạo chuông để nghe. Trả về True nếu tạo được."""
+        if self._handle is None:
+            # auto-reset, ban đầu chưa rung
+            self._handle = self._k32.CreateEventW(None, False, False, self.EVENT_NAME) or None
+        return self._handle is not None
+
+    def poll(self):
+        """Có ai vừa rung chuông không (không chờ). Đọc xong chuông tự tắt."""
+        if not self._handle:
+            return False
+        try:
+            return self._k32.WaitForSingleObject(self._handle, 0) == self.WAIT_OBJECT_0
+        except Exception:
+            return False
+
+    def ring(self):
+        """Bản mở sau: rung chuông gọi bản đang chạy. Trả về True nếu gọi được."""
+        h = self._k32.OpenEventW(self.EVENT_MODIFY_STATE, False, self.EVENT_NAME)
+        if not h:
+            return False
+        try:
+            return bool(self._k32.SetEvent(h))
+        finally:
+            self._k32.CloseHandle(h)
+
+    def close(self):
+        if self._handle:
+            try:
+                self._k32.CloseHandle(self._handle)
+            except Exception:
+                pass
+            self._handle = None
+
+
 # ====================================================================
 # 📺 Tiện ích cho trình phát YouTube nhúng (popup video khi hover)
 # ====================================================================

@@ -1,11 +1,12 @@
 """
-Dialog thống kê chi tiết tiền lương (gross / OT / BHXH / net) — tự cập nhật mỗi giây.
+Dialog thống kê chi tiết tiền lương (gross / OT / BHXH / thuế TNCN / net) — tự cập nhật mỗi giây.
 """
 import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox
 
 from app.core.salary_calculator import calculate_salary_info, clear_ot_session, set_ot_start
+from app.core.work_calendar import fmt_minutes
 from app.ui.widgets import RoundedButton, Segmented, ThemedDialog, ToggleSwitch, entry, label
 
 
@@ -20,6 +21,10 @@ DETAIL_ROWS = [
     ("ot", "Tăng ca"),
     ("bhxh_day", "Trừ BHXH hôm nay"),
     ("bhxh_period", "Trừ BHXH cả kỳ"),
+    ("tax_day", "Trừ thuế TNCN hôm nay"),
+    ("tax_period", "Thuế TNCN cả kỳ"),
+    ("bonus", "Tiền thưởng"),
+    ("penalty", "Bị trừ tiền (phạt)"),
     ("days", "Ngày công"),
 ]
 
@@ -30,6 +35,7 @@ class SalaryStatsDialog(ThemedDialog):
         self.app = master_app
         sal = self.app.config.get("salary", {})
         self.var_deduct_bhxh = tk.BooleanVar(value=sal.get("deduct_bhxh", True))
+        self.var_deduct_tax = tk.BooleanVar(value=bool((sal.get("tax") or {}).get("enabled", False)))
         self.var_clock_disp = tk.StringVar(value=sal.get("clock_display", "gross"))
         self._poll_id = None
         self._ot_text = ""
@@ -80,8 +86,12 @@ class SalaryStatsDialog(ThemedDialog):
         opts = tk.Frame(body, bg=p["surface"])
         opts.pack(fill="x", pady=(16, 0))
         rate = float(self.app.config.get("salary", {}).get("bhxh_rate_pct", 10.5))
-        ToggleSwitch(opts, f"Trừ BHXH ({rate:g}%) khi tính Net", variable=self.var_deduct_bhxh,
-                     command=self._on_toggle_bhxh).pack(side="left")
+        toggles = tk.Frame(opts, bg=p["surface"])
+        toggles.pack(side="left")
+        ToggleSwitch(toggles, f"Trừ BHXH ({rate:g}%) khi tính Net", variable=self.var_deduct_bhxh,
+                     command=self._on_toggle_bhxh).pack(anchor="w")
+        ToggleSwitch(toggles, "Trừ thuế TNCN khi tính Net", variable=self.var_deduct_tax,
+                     command=self._on_toggle_tax).pack(anchor="w", pady=(4, 0))
         Segmented(opts, [("gross", "Gross"), ("net", "Net")], self.var_clock_disp,
                   command=self._on_change_clock_disp, height=32).pack(side="right")
         label(opts, "Đồng hồ hiện", size=10, color="text2").pack(side="right", padx=(0, 8))
@@ -90,7 +100,7 @@ class SalaryStatsDialog(ThemedDialog):
         ot = tk.Frame(body, bg=p["surface"])
         ot.pack(fill="x", pady=(14, 0))
         label(ot, "Tăng ca hôm nay từ", size=10, color="text2").pack(side="left")
-        self.ent_ot = entry(ot, width=7, size=11, justify="center")
+        self.ent_ot = entry(ot, width=7, size=11, justify="center", numeric=True)
         self.ent_ot.pack(side="left", padx=(10, 8))
         if self._ot_text:
             self.ent_ot.insert(0, self._ot_text)
@@ -141,6 +151,10 @@ class SalaryStatsDialog(ThemedDialog):
         self.app.config.setdefault("salary", {})["deduct_bhxh"] = self.var_deduct_bhxh.get()
         self._notify_app()
 
+    def _on_toggle_tax(self):
+        self.app.config.setdefault("salary", {}).setdefault("tax", {})["enabled"] = self.var_deduct_tax.get()
+        self._notify_app()
+
     def _on_change_clock_disp(self):
         self.app.config.setdefault("salary", {})["clock_display"] = self.var_clock_disp.get()
         self._notify_app()
@@ -160,21 +174,24 @@ class SalaryStatsDialog(ThemedDialog):
         sal = self.app.config.get("salary", {})
         if self.var_deduct_bhxh.get() != bool(sal.get("deduct_bhxh", True)):
             self.var_deduct_bhxh.set(bool(sal.get("deduct_bhxh", True)))
+        tax_on = bool((sal.get("tax") or {}).get("enabled", False))
+        if self.var_deduct_tax.get() != tax_on:
+            self.var_deduct_tax.set(tax_on)
         if self.var_clock_disp.get() != sal.get("clock_display", "gross"):
             self.var_clock_disp.set(sal.get("clock_display", "gross"))
 
         self.lbl_sub.configure(
             text=f"{info.get('cycle_label', '')}  ·  lương tháng {_vnd(info.get('monthly', 0))}"
         )
-        net = info.get("deduct_bhxh")
+        net = info.get("deduct_bhxh") or info.get("tax_enabled")
         cap, big, small = self.tile["day"]
         cap.configure(text="Hôm nay")
-        big.configure(text=_vnd(info.get("daily_gross", 0)))
-        small.configure(text=f"Net {_vnd(info.get('daily_net', 0))}" if net else "Chưa trừ BHXH")
+        big.configure(text=_vnd(info.get("daily_gross", 0) - info.get("penalty_today", 0)))
+        small.configure(text=f"Net {_vnd(info.get('daily_net', 0))}" if net else "Chưa trừ BHXH, thuế")
         cap, big, small = self.tile["period"]
         cap.configure(text=info.get("cycle_label", "Kỳ này"))
-        big.configure(text=_vnd(info.get("month_gross", 0)))
-        small.configure(text=f"Net {_vnd(info.get('month_net', 0))}" if net else "Chưa trừ BHXH")
+        big.configure(text=_vnd(info.get("month_gross", 0) - info.get("penalty_month", 0)))
+        small.configure(text=f"Net {_vnd(info.get('month_net', 0))}" if net else "Chưa trừ BHXH, thuế")
 
         d = self.detail
         d["rate"].configure(text=f"{_vnd(info.get('daily_rate', 0))} / ngày  ·  {_vnd(info.get('hourly_rate', 0))} / giờ")
@@ -182,22 +199,66 @@ class SalaryStatsDialog(ThemedDialog):
         d["shift"].configure(text=_vnd(info.get("daily_earned", 0)))
         if info.get("ot_active"):
             d["ot"].configure(
-                text=f"từ {info.get('ot_start_display', '?')}  ·  {info.get('ot_hours', 0):.2f}h ×{info.get('ot_multiplier_used', 1):g}"
+                text=f"từ {info.get('ot_start_display', '?')}  ·  {fmt_minutes(info.get('ot_minutes', 0))} ×{info.get('ot_multiplier_used', 1):g}"
                      f"  =  {_vnd(info.get('ot_earned', 0))}",
                 fg=p["warn"])
+        elif info.get("today_logged_ot_minutes"):
+            d["ot"].configure(
+                text=f"đã ghi {fmt_minutes(info.get('today_logged_ot_minutes'))} ×{info.get('ot_multiplier_used', 1):g}"
+                     f"  =  {_vnd(info.get('today_logged_ot_pay', 0))}",
+                fg=p["warn"])
+        elif info.get("is_extra_day"):
+            d["ot"].configure(text=f"làm thêm cả ngày {fmt_minutes(info.get('extra_day_minutes', 0))} ×{info.get('ot_multiplier_used', 1):g}",
+                              fg=p["extra"])
         else:
             d["ot"].configure(text="chưa bắt đầu", fg=p["text3"])
-        if net:
+        if info.get("deduct_bhxh"):
             d["bhxh_day"].configure(text=f"−{_vnd(info.get('bhxh_daily', 0))}", fg=p["text"])
             d["bhxh_period"].configure(text=f"−{_vnd(info.get('bhxh_month', 0))}  (cả tháng ~{_vnd(info.get('bhxh_month_full', 0))})", fg=p["text"])
         else:
             d["bhxh_day"].configure(text="tắt", fg=p["text3"])
             d["bhxh_period"].configure(text="tắt", fg=p["text3"])
+        if info.get("tax_enabled"):
+            d["tax_day"].configure(text=f"−{_vnd(info.get('tax_daily', 0))}", fg=p["text"])
+            full = info.get("tax_period_full", 0)
+            if full > 0:
+                dep = info.get("tax_dependents", 0)
+                d["tax_period"].configure(
+                    text=f"−{_vnd(info.get('tax_month', 0))}  (cả kỳ ~{_vnd(full)}"
+                         f"{f', {dep} người phụ thuộc' if dep else ''})", fg=p["text"])
+            else:
+                d["tax_period"].configure(
+                    text=f"0 đ  (chưa vượt mức giảm trừ {_vnd(info.get('tax_deduction', 0))})", fg=p["text3"])
+        else:
+            d["tax_day"].configure(text="tắt", fg=p["text3"])
+            d["tax_period"].configure(text="tắt", fg=p["text3"])
+        bon_today, bon_month = info.get("bonus_today", 0), info.get("bonus_month", 0)
+        if bon_month > 0:
+            txt = f"+{_vnd(bon_month)} cả kỳ"
+            if bon_today > 0:
+                note = info.get("bonus_today_note", "")
+                txt = f"hôm nay +{_vnd(bon_today)}{f' ({note})' if note else ''}  ·  " + txt
+            d["bonus"].configure(text=txt, fg=p["success"])
+        else:
+            d["bonus"].configure(text="không có", fg=p["text3"])
+        pen_today, pen_month = info.get("penalty_today", 0), info.get("penalty_month", 0)
+        if pen_month > 0:
+            txt = f"−{_vnd(pen_month)} cả kỳ"
+            if pen_today > 0:
+                note = info.get("penalty_today_note", "")
+                txt = f"hôm nay −{_vnd(pen_today)}{f' ({note})' if note else ''}  ·  " + txt
+            d["penalty"].configure(text=txt, fg=p["danger"])
+        else:
+            d["penalty"].configure(text="không có", fg=p["text3"])
         days_txt = f"{info.get('past_work_days', 0)} đã qua / chuẩn {info.get('standard_days', 0)}"
         if info.get("period_off_days"):
             days_txt += f"  ·  nghỉ {info.get('period_off_days')}"
         if info.get("period_extra_days"):
             days_txt += f"  ·  làm thêm {info.get('period_extra_days')}"
+        if info.get("period_short_hours"):
+            days_txt += f"  ·  làm thiếu {info.get('period_short_hours'):g}h"
+        if info.get("period_ot_minutes"):
+            days_txt += f"  ·  tăng ca {fmt_minutes(info.get('period_ot_minutes'))}"
         d["days"].configure(text=days_txt)
 
         # Gợi ý giờ tăng ca khi ô đang trống
@@ -220,6 +281,12 @@ class SalaryStatsDialog(ThemedDialog):
             messagebox.showerror("Lỗi", str(e), parent=self)
 
     def _stop_ot(self):
-        clear_ot_session(self.app.config)
+        # Lưu số phút của phiên vào Lịch đi làm trước khi dừng → không mất tiền tăng ca khi qua ngày
+        try:
+            info = calculate_salary_info(datetime.now(), self.app.config, self.app.get_today_departure_info)
+            minutes = info.get("ot_minutes", 0)
+        except Exception:
+            minutes = 0
+        clear_ot_session(self.app.config, minutes)
         self.ent_ot.delete(0, "end")
         self._notify_app()

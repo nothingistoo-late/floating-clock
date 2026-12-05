@@ -45,7 +45,7 @@ else:
         pass
 
 from app.core.autostart import repair_autostart_if_needed
-from app.core.win32_utils import SingleInstanceMutex, activate_existing_floating_clock
+from app.core.win32_utils import ShowClockRequest, SingleInstanceMutex, activate_existing_floating_clock
 from app.ui.main_window import FloatingClock
 
 
@@ -62,7 +62,12 @@ def main():
         # Không thoát êm: kéo cửa sổ cũ lên (tránh trường hợp bản cũ bị ẩn/mờ nhìn như "mất")
         restored = False
         try:
-            restored = activate_existing_floating_clock()
+            # Gọi bản đang chạy tự hiện lại đồng hồ (gỡ cả trạng thái tàng hình bị kẹt)
+            restored = ShowClockRequest().ring()
+        except Exception:
+            pass
+        try:
+            restored = activate_existing_floating_clock() or restored
         except Exception:
             pass
         if not restored:
