@@ -308,6 +308,40 @@ class SingleInstanceMutex:
 
 
 
+def is_popup_menu_open():
+    """
+    Menu chuột phải (tk.Menu) của app có đang mở không.
+    Trên Windows Tk dùng menu gốc của hệ điều hành (cửa sổ lớp "#32768"): lúc menu đang hiện,
+    winfo_ismapped() vẫn trả 0 và không có sự kiện <Map>/<Unmap> → phải hỏi thẳng Windows.
+    """
+    pid = ctypes.windll.kernel32.GetCurrentProcessId()
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def _enum(hwnd, _lparam):
+        try:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            buf = ctypes.create_unicode_buffer(16)
+            user32.GetClassNameW(hwnd, buf, 16)
+            if buf.value != "#32768":
+                return True
+            owner = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid:
+                found.append(hwnd)
+                return False  # thấy rồi, thôi duyệt
+        except Exception:
+            pass
+        return True
+
+    try:
+        user32.EnumWindows(_enum, 0)
+    except Exception:
+        return False
+    return bool(found)
+
+
 class ShowClockRequest:
     """
     "Chuông gọi" giữa 2 tiến trình: mở app lần nữa (double-click run_clock.bat) khi app đang chạy

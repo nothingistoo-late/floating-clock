@@ -17,6 +17,7 @@ from app.core.system_monitor import get_cpu_usage_percent, get_ram_usage_percent
 from app.core.win32_utils import (
     GlobalHotkeyManager,
     ShowClockRequest,
+    is_popup_menu_open,
     force_topmost,
     get_virtual_screen_rect,
     hide_from_taskbar,
@@ -654,6 +655,13 @@ class FloatingClock:
         if menu is not None:
             try:
                 alive = bool(menu.winfo_exists()) and bool(menu.winfo_ismapped())
+            except Exception:
+                alive = False
+        if not alive:
+            # Menu chuột phải trên Windows là menu gốc của hệ điều hành: đang hiện mà Tk vẫn báo
+            # "không mapped" → trước đây cờ bị gỡ giữa chừng, đồng hồ ép topmost đè lên menu.
+            try:
+                alive = is_popup_menu_open()
             except Exception:
                 alive = False
         if not alive:
@@ -1435,23 +1443,10 @@ class FloatingClock:
 
         menu.bind("<Unmap>", lambda e: self.root.after(50, _on_menu_dismiss))
 
-        # Kẹp trong màn hình để khỏi tràn đáy (ước lượng đơn giản)
-        try:
-            end_idx = menu.index("end")
-            n = 0 if end_idx is None else int(end_idx) + 1
-        except Exception:
-            n = 18
-        mh, mw = max(120, n * 28 + 20), 340
+        # Mở đúng chỗ bấm chuột. KHÔNG tự đẩy menu lên / sang trái: trước đây ước lượng chiều cao
+        # menu (~28px/dòng) lớn hơn thật nhiều → bấm ở nửa dưới màn hình là menu nhảy tít lên trên.
+        # Windows tự lật menu lên trên / sang trái khi sát mép màn hình.
         x, y = int(event.x_root), int(event.y_root)
-        try:
-            vx, vy, vw, vh = get_virtual_screen_rect()
-            if y + mh > vy + vh - 8:
-                y = max(vy + 8, y - mh)
-            if x + mw > vx + vw - 8:
-                x = max(vx + 8, vx + vw - mw - 8)
-        except Exception:
-            pass
-
         try:
             menu.tk_popup(x, y)
         finally:
@@ -1459,6 +1454,9 @@ class FloatingClock:
                 menu.grab_release()
             except Exception:
                 pass
+        # Trên Windows tk_popup chờ tới khi menu đóng mới trả về (không có <Unmap>) → gỡ cờ tại đây
+        if not is_popup_menu_open():
+            self.root.after(50, _on_menu_dismiss)
         return "break"
 
     def open_control_center(self, initial_tab=0):
