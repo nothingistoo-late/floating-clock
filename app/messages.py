@@ -505,6 +505,221 @@ ALERT_MESSAGES = {
     "hydration_btn": "Đã uống nước rồi"
 }
 
+# Bản Microsoft Store (MSIX): khởi động cùng Windows & cập nhật do Windows / Store quản lý
+STORE_TEXTS = {
+    "autostart_menu": "Khởi động cùng Windows...",
+    "autostart_title": "Khởi động cùng Windows",
+    "autostart_body": "Bản Microsoft Store bật / tắt khởi động trong Cài đặt Windows nha fen (・ω・)ノ\n\n"
+                      "Cửa sổ Cài đặt sẽ mở ra: tìm \"Floating Clock\" trong danh sách rồi gạt công tắc là xong.",
+    "autostart_open_failed": "Không mở được Cài đặt. Fen vào Cài đặt > Ứng dụng > Khởi động để bật nha (；￣Д￣)",
+    "update_title": "Kiểm tra cập nhật",
+    "update_body": "Bản Microsoft Store được Store tự cập nhật, fen không cần làm gì thêm ( ˘▽˘)っ",
+    "update_note": "Cập nhật tự động qua Microsoft Store",
+}
+
+# Hộp thoại "Ủng hộ tác giả"
+DONATE_TEXTS = {
+    "title": "Ủng hộ tác giả",
+    "header": "Mời tác giả ly cà phê nha (っ˘ڡ˘ς)",
+    "subtitle": "Floating Clock miễn phí và không quảng cáo. Nếu app giúp fen đi làm vui hơn, "
+                "một chút ủng hộ sẽ giúp tác giả có thêm động lực làm tính năng mới ( ˘▽˘)っ",
+    "qr_caption": "Quét mã bằng app ngân hàng hoặc Momo",
+    "bank_name": "Ngân hàng",
+    "account_number": "Số tài khoản",
+    "account_name": "Chủ tài khoản",
+    "transfer_note": "Nội dung",
+    "copy": "Sao chép",
+    "copied": "Đã chép ✓",
+    "github_star": "Tặng sao trên GitHub",
+    "no_payment": "Chưa có thông tin chuyển khoản — tặng 1 ngôi sao trên GitHub cũng là ủng hộ to lớn rồi (๑˃ᴗ˂)ﻭ",
+    "thanks": "Cảm ơn fen nhiều lắm (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+    "close": "Đóng",
+}
+
+# Hộp thoại "Floating Clock Pro" (mua / nhập key bản quyền)
+PRO_TEXTS = {
+    "title": "Floating Clock Pro",
+    "menu": "Floating Clock Pro...",
+    "menu_active": "Floating Clock Pro  ·  đã kích hoạt",
+    "menu_section": "Floating Clock Pro  ·  xem & mở khóa...",
+    "header": "Floating Clock Pro",
+    "subtitle": "Mua 1 lần dùng mãi — app vẫn miễn phí như cũ, Pro chỉ mở thêm mấy món \"có thì sướng\" ( ˘▽˘)っ",
+    "locked_reason": "\"{feature}\" là tính năng Pro nha fen (｀・ω・´)",
+    "features": [
+        ("Lương của tôi đi đâu?", "Hiện tên từng app / web đã \"ngốn\" bao nhiêu lương, xem tuần / tháng, "
+                                  "chép ảnh khoe."),
+        ("Heo đất mục tiêu", "Tới 5 mục tiêu (iPhone, du lịch...) đầy dần theo lương, xoay vòng trên đồng hồ."),
+        ("Hồ sơ công sở", "Bộ sưu tập huy hiệu, thống kê cả năm: tan làm đúng giờ, tăng ca, đến sớm..."),
+        ("Tàng hình khi chia sẻ màn hình", "Share màn hình Teams / Zoom / Meet hay chụp màn hình đều "
+                                           "không thấy đồng hồ."),
+    ],
+    "how_title": "Cách mua",
+    "how_steps": "1. Chuyển khoản {price}, nội dung: {prefix} + email của fen (thay @ bằng dấu cách, "
+                 "vd: {prefix} nguyenvana gmail com)\n"
+                 "2. Nhận key qua email (thường trong ngày)\n"
+                 "3. Dán key vào ô dưới → Kích hoạt",
+    "key_label": "Key bản quyền",
+    "key_hint": "Dán nguyên dòng bắt đầu bằng FC1-",
+    "activate": "Kích hoạt",
+    "activated_title": "Đã kích hoạt Pro (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+    "activated_toast": "Kích hoạt Pro thành công — cảm ơn fen đã ủng hộ (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+    "owner": "Bản quyền của",
+    "issued": "Ngày mua",
+    "deactivate": "Gỡ key khỏi máy này",
+    "deactivate_confirm": "Gỡ key Pro khỏi máy này?\nCác tính năng Pro sẽ tắt — dán lại key bất cứ lúc nào để mở lại.",
+    "thanks": "Cảm ơn fen đã ủng hộ tác giả (っ˘ڡ˘ς)",
+    "close": "Đóng",
+    "copy": "Sao chép",
+    "copied": "Đã chép ✓",
+    "bank_name": "Ngân hàng",
+    "account_number": "Số tài khoản",
+    "account_name": "Chủ tài khoản",
+    "amount": "Số tiền",
+    "note": "Nội dung",
+    "qr_caption": "Quét bằng app ngân hàng, nhập {price}",
+    "no_payment": "Tác giả chưa điền thông tin chuyển khoản — liên hệ qua GitHub để mua nha (・_・;)",
+}
+
+# "Lương của tôi đi đâu?" — thống kê thời gian dùng app quy ra tiền lương
+USAGE_TEXTS = {
+    "title": "Lương của tôi đi đâu?",
+    "menu": "Lương của tôi đi đâu?...",
+    # Mục menu chuột phải khi đang bật theo dõi — nhá trước số tiền / thời gian "lướt" hôm nay cho tò mò
+    "menu_slack_money": "Lương của tôi đi đâu?  ·  hôm nay lướt mất {money}",
+    "menu_slack_time": "Lương của tôi đi đâu?  ·  hôm nay lướt {time}",
+    "menu_counting": "Lương của tôi đi đâu?  ·  đang đếm...",
+    "header": "Lương của tôi đi đâu? (¬‿¬)",
+    "subtitle": "Đếm thời gian fen dùng từng app / trang web TRONG GIỜ LÀM rồi quy ra tiền lương. "
+                "Chỉ lưu tên app trên máy này — không lưu nội dung, không gửi đi đâu cả.",
+    "enable": "Bật theo dõi",
+    "intro_off": "Đang tắt. Bật lên rồi cứ làm việc bình thường — cuối ngày mở ra xem lương đã \"chảy\" về đâu (◕‿◕)",
+    "periods": [("today", "Hôm nay"), ("week", "7 ngày"), ("month", "Tháng này")],
+    "paid_head_money": "{period} công ty trả fen {money} để:",
+    "paid_head_time": "{period} fen đã dùng máy {time} trong giờ làm:",
+    "period_names": {"today": "Hôm nay", "week": "7 ngày qua", "month": "Tháng này"},
+    "no_data": "Chưa có số liệu — để app chạy trong giờ làm một lúc rồi xem lại nha ( ˘▽˘)っ",
+    "no_salary": "Bật tính lương ở Bảng điều khiển để quy thời gian ra tiền nha fen",
+    "now_using": "Đang dùng: {label}",
+    "now_paused": "Ngoài giờ làm / rời máy — tạm không đếm",
+    "punch_slack": "{period} công ty đã trả {money} để fen lướt {label} (¬‿¬)",
+    "punch_slack_time": "{period} fen đã lướt {label} hết {time} trong giờ làm (¬‿¬)",
+    "punch_clean": "Không lướt gì luôn — nhân viên gương mẫu là đây (๑•̀ㅂ•́)و✧",
+    "locked_rows": "Mở Pro để xem tên từng app & trang web",
+    "locked_period": "Xem theo tuần / tháng là tính năng Pro",
+    "unlock": "Mở khóa Pro",
+    "copy_card": "Chép ảnh để khoe",
+    "copied_card": "Đã chép ✓ — dán (Ctrl+V) vào Facebook / Zalo",
+    "copy_failed": "Không chép được ảnh (；￣Д￣)",
+    "card_footer": "Floating Clock  ·  đồng hồ đếm lương cho dân văn phòng",
+    "pause": "Tắt theo dõi",
+    "clear": "Xóa dữ liệu",
+    "clear_confirm": "Xóa toàn bộ số liệu thời gian đã ghi trên máy này?",
+    "close": "Đóng",
+    "only_work_hours": "Chỉ đếm trong giờ làm ({start} – {end}, trừ nghỉ trưa) và lúc đang tăng ca.",
+}
+
+# Tàng hình khi chia sẻ / chụp màn hình
+CAPTURE_TEXTS = {
+    "menu": "Tàng hình khi chia sẻ màn hình",
+    "unsupported": "Tính năng này cần Windows 10 bản 2004 trở lên (；￣Д￣)",
+    "failed": "Windows không cho bật tàng hình lúc này — thử tắt / mở lại app nha (・_・;)",
+    "on_toast": "Đã tàng hình: share màn hình / chụp màn hình sẽ không thấy đồng hồ (｀・ω・´)ゞ",
+}
+
+# Heo đất mục tiêu — để dành theo lương chạy từng giây
+GOALS_TEXTS = {
+    "title": "Heo đất mục tiêu",
+    "menu": "Heo đất mục tiêu...",
+    "menu_progress": "Heo đất  ·  {name} {pct}%",
+    "header": "Heo đất mục tiêu (っ˘ω˘ς)",
+    "subtitle": "Đặt mục tiêu rồi nhìn heo đầy dần theo lương chạy từng giây. Mỗi mục tiêu trích "
+                "một phần lương THỰC NHẬN (đã trừ BHXH / thuế) bỏ heo — các mục tiêu cộng lại tối đa 100%.",
+    "need_salary": "Heo đất ăn bằng lương — bật tính lương ở Bảng điều khiển trước nha fen (・_・;)",
+    "open_salary": "Mở cài đặt lương",
+    "empty": "Chưa có mục tiêu nào. Thêm 1 cái đi — iPhone mới, chuyến Đà Lạt, quỹ cưới... (◕‿◕)",
+    "add_title": "Thêm mục tiêu",
+    "add_open": "+  Thêm mục tiêu",
+    "name": "Tên mục tiêu",
+    "price": "Số tiền cần",
+    "pct": "Bỏ heo mỗi tháng",
+    "pct_suffix": "% lương",
+    "pct_left": "(còn trích được {left}%)",
+    "pct_max": "(tối đa {left}%)",
+    "saved": "Đã có sẵn",
+    "add": "Thêm vào heo",
+    "remove": "Xóa",
+    "edit": "Sửa",
+    "edit_title": "Sửa mục tiêu  ·  {name}",
+    "in_heo": "Đang có trong heo",
+    "extra": "Bỏ heo thêm",
+    "extra_hint": "vd thưởng Tết",
+    "edit_note": "Đổi % hay số trong heo thì heo tính tiếp từ giờ, số đã tích vẫn giữ nguyên (≧▽≦)",
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "total_pct": "Đang trích {pct}% lương",
+    "total_full": "Các mục tiêu đã trích đủ 100% lương rồi — bấm \"Sửa\" giảm % bớt 1 mục tiêu để thêm cái mới nha",
+    "err_pct": "Mục tiêu khác đã trích {used}% — cái này tối đa {left}% thôi fen (・_・;)",
+    "remove_confirm": "Bỏ mục tiêu \"{name}\"?",
+    "amount_line": "{amount} / {price}",
+    "eta": "Còn ~{days} ngày làm nữa",
+    "eta_unknown": "Chưa ước tính được (lương ngày = 0)",
+    "done_line": "Đã đầy heo ngày {day} (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+    "show_on_clock": "Hiện trên đồng hồ",
+    "limit_free": "Bản miễn phí có 1 mục tiêu — Pro được tới 5 mục tiêu, xoay vòng trên đồng hồ",
+    "limit_pro": "Tối đa {n} mục tiêu",
+    "err_name": "Nhập tên mục tiêu nha",
+    "err_price": "Nhập số tiền cần (lớn hơn 0)",
+    "unlock": "Mở khóa Pro",
+    "copy_card": "Chép ảnh để khoe",
+    "copied_card": "Đã chép ✓ — dán (Ctrl+V) vào Facebook / Zalo",
+    "copy_failed": "Không chép được ảnh (；￣Д￣)",
+    "card_footer": "Floating Clock  ·  heo đất ăn lương từng giây",
+    "done_toast": "Heo đất \"{name}\" đã đầy rồi! Đi mua thôi fen (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+    "close": "Đóng",
+}
+
+# Hồ sơ công sở — thống kê dài hạn + huy hiệu
+PROFILE_TEXTS = {
+    "title": "Hồ sơ công sở",
+    "menu": "Hồ sơ công sở...",
+    "menu_badges": "Hồ sơ công sở  ·  {n}/{total} huy hiệu",
+    "header": "Hồ sơ công sở (｀・ω・´)ゞ",
+    "subtitle": "Tổng kết đi làm từ Lịch đi làm, giờ đến / về (app tự ghi lúc fen dùng máy) và "
+                "\"Lương của tôi đi đâu?\". Mọi số liệu chỉ nằm trên máy này.",
+    "periods": [("month", "Tháng này"), ("year", "Năm nay"), ("all", "Tất cả")],
+    "period_names": {"month": "Tháng này", "year": "Năm nay", "all": "Từ trước tới nay"},
+    "journal_toggle": "Ghi giờ đến / về",
+    "card_title": "Hồ sơ công sở  ·  {period}",
+    "worked": "Ngày đi làm",
+    "off": "Ngày nghỉ",
+    "ot": "Tăng ca",
+    "earned": "Lương kiếm được",
+    "on_time": "Tan làm đúng giờ",
+    "streak": "Chuỗi hiện tại",
+    "streak_value": "{cur} ngày  ·  kỷ lục {best}",
+    "arrival": "Đến trung bình",
+    "earliest": "Đến sớm nhất",
+    "latest": "Về muộn nhất",
+    "slack": "Lướt web trong giờ làm",
+    "days_fmt": "{n} ngày",
+    "on_time_fmt": "{n}/{total} ngày",
+    "no_journal": "Chưa có giờ đến / về — để app chạy vài ngày làm rồi xem lại nha",
+    "badges_title": "Huy hiệu  ·  {n}/{total}",
+    "badge_hint": "Bấm vào huy hiệu để xem cách mở",
+    "badges_locked": "Đã mở {n}/{total} huy hiệu — xem bộ sưu tập là tính năng Pro",
+    "locked_period": "Xem cả năm / từ trước tới nay là tính năng Pro",
+    "unlock": "Mở khóa Pro",
+    "copy_card": "Chép ảnh để khoe",
+    "copied_card": "Đã chép ✓ — dán (Ctrl+V) vào Facebook / Zalo",
+    "copy_failed": "Không chép được ảnh (；￣Д￣)",
+    "card_footer": "Floating Clock  ·  đồng hồ đếm lương cho dân văn phòng",
+    "badge_toast": "Mở khóa huy hiệu \"{name}\" (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧",
+    "badge_toast_free": "Mở khóa huy hiệu \"{name}\" — xem bộ sưu tập trong Hồ sơ công sở (Pro)",
+    "clear": "Xóa giờ đến / về",
+    "clear_confirm": "Xóa toàn bộ giờ đến / về đã ghi trên máy này? (Huy hiệu đã mở vẫn giữ)",
+    "close": "Đóng",
+}
+
 
 # ====================================================================
 # 4. TRẠNG THÁI HIỂN THỊ TIỀN LƯƠNG TRÊN MÀN HÌNH

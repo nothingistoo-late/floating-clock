@@ -16,6 +16,8 @@ Tất cả chỉnh được ở tab Tiền Lương (config["salary"]["tax"]) ph�
 Đây là số ƯỚC LƯỢNG theo tháng (như công ty tạm khấu trừ); số chính xác do quyết toán năm.
 """
 
+import math
+
 DEFAULT_PERSONAL_DEDUCTION = 15_500_000
 DEFAULT_DEPENDENT_DEDUCTION = 6_200_000
 # (mốc trên của bậc, thuế suất %) — bậc cuối mốc None = không giới hạn
@@ -31,9 +33,9 @@ DEFAULT_TAX_BRACKETS = [
 def _num(value, default):
     try:
         v = float(value)
-        return v if v >= 0 else default
     except (TypeError, ValueError):
         return default
+    return v if math.isfinite(v) and v >= 0 else default
 
 
 def normalize_brackets(raw):

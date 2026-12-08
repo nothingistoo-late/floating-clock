@@ -20,9 +20,11 @@ from app.core.work_calendar import (
     get_day_bonus,
     get_day_penalty,
     get_short_work_hours,
+    get_work_hours,
     get_stored_ot_minutes,
     get_work_weekdays,
     estimate_period_pay,
+    finite_number,
     ot_units,
     summarize_days,
 )
@@ -174,19 +176,10 @@ def get_bhxh_settings(config):
     """
     sal = config.get("salary", {}) or {}
     deduct = bool(sal.get("deduct_bhxh", True))
-    try:
-        base = float(sal.get("bhxh_base") or 0)
-    except (TypeError, ValueError):
-        base = 0.0
+    base = finite_number(sal.get("bhxh_base") or 0, 0.0)
     if base <= 0:
-        try:
-            base = float(sal.get("monthly", 15000000) or 0)
-        except (TypeError, ValueError):
-            base = 0.0
-    try:
-        rate = float(sal.get("bhxh_rate_pct", 10.5))
-    except (TypeError, ValueError):
-        rate = 10.5
+        base = finite_number(sal.get("monthly", 15000000) or 0, 0.0)
+    rate = min(100.0, finite_number(sal.get("bhxh_rate_pct", 10.5), 10.5))
     amount = base * rate / 100.0 if deduct else 0.0
     if amount and sal.get("bhxh_round_thousand", True):
         # Làm tròn tới nghìn gần nhất như bảng lương (602.700 → 603.000, 602.400 → 602.000)
@@ -226,8 +219,8 @@ def calculate_salary_info(now, config, get_today_departure_func):
     reset_ot_session_if_needed(config, now)
     sal_cfg = config.get("salary", {})
 
-    monthly = float(sal_cfg.get("monthly", 15000000))
-    work_hours = max(1.0, float(sal_cfg.get("work_hours", 8.0)))
+    monthly = finite_number(sal_cfg.get("monthly", 15000000), 0.0)
+    work_hours = get_work_hours(config)
 
     # Kỳ lương (tháng dương / chu kỳ ngày lương) & thống kê ngày theo Lịch đi làm
     period_start, period_end, cycle_label = get_salary_period(now, config)

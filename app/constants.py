@@ -77,5 +77,34 @@ APP_VERSION = "v2.7.0"
 GITHUB_REPO = "nothingistoo-late/floating-clock"
 GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
 GITHUB_API_LATEST_RELEASE = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO}"
+
+# ☕ Ủng hộ tác giả (menu chuột phải → "Ủng hộ tác giả...")
+# - Ảnh mã QR (VietQR / Momo...): đặt file PNG vào app/assets/donate/qr.png — không có file thì ẩn phần QR.
+# - Dòng nào để trống ("") thì không hiện. Nút "Tặng sao trên GitHub" luôn có.
+DONATE_INFO = {
+    "bank_name": "MB Bank",        # vd: "MB Bank"
+    "account_number": "0339381305",   # vd: "0123456789"
+    "account_name": "HOANG CHI TRUNG",     # vd: "NGUYEN VAN A"
+    "transfer_note": "Ung ho Floating Clock",   # nội dung chuyển khoản gợi ý
+    # (nhãn nút, liên kết) — liên kết trống thì ẩn nút
+    "links": [
+        ("Momo", ""),           # vd: "https://me.momo.vn/ten-cua-ban"
+        ("Ko-fi", ""),          # vd: "https://ko-fi.com/ten-cua-ban"
+    ],
+}
+
+# 💎 Floating Clock Pro (menu chuột phải → "Floating Clock Pro...")
+# Người mua chuyển khoản tới tài khoản ở DONATE_INFO với nội dung "<transfer_prefix> <email>",
+# tác giả tạo key bằng tools/make_key.py rồi gửi email thủ công.
+PRO_INFO = {
+    "price": 49000,                 # đồng
+    "transfer_prefix": "FCPRO",
+    # (nhãn nút, liên kết) để người mua nhắn tác giả — liên kết trống thì ẩn nút
+    "contact_links": [
+        ("Nhắn tác giả qua Facebook", ""),
+        ("Nhắn qua Zalo", ""),
+    ],
+}
 
 

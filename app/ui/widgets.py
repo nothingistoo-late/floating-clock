@@ -143,6 +143,11 @@ def _text_width(widget, font, text):
     return tkfont.Font(root=widget, font=font).measure(text)
 
 
+def text_width(widget, font, text):
+    """Bề ngang (px) của chữ với font cho trước — để tự vẽ chữ trên Canvas."""
+    return _text_width(widget, font, text)
+
+
 # =====================================================================
 # Nút
 # =====================================================================

@@ -237,7 +237,9 @@ class YouTubePlayer:
         # Ưu tiên bản yt-dlp đã được cập nhật (xem ytdlp_updater.py), không có thì dùng bản đi kèm app
         ytdlp = YtDlpUpdater().resolve_path()
         if ytdlp:
-            args.append(f"--script-opts=ytdl_hook-ytdl_path={ytdlp}")
+            # "-append" nhận đúng 1 cặp key=value: đường dẫn có dấu phẩy (vd: tên tài khoản Windows có dấu phẩy)
+            # không bị cắt đôi như --script-opts (tách các cặp bằng dấu phẩy)
+            args.append(f"--script-opts-append=ytdl_hook-ytdl_path={ytdlp}")
         args.append(url_info["url"])
 
         self._output_tail.clear()

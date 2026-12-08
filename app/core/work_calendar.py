@@ -149,12 +149,19 @@ def toggle_day(config, day):
 
 
 # ================= Giờ tăng ca từng ngày =================
-def get_work_hours(config):
-    """Số giờ làm mỗi ngày (mẫu số đơn giá giờ)."""
+def finite_number(value, default):
+    """Đọc số từ config: hỏng / âm / vô cực / NaN (file config bị sửa tay) → default."""
     try:
-        return max(1.0, float((config.get("salary", {}) or {}).get("work_hours", 8.0)))
+        v = float(value)
     except (TypeError, ValueError):
-        return 8.0
+        return default
+    return v if math.isfinite(v) and v >= 0 else default
+
+
+def get_work_hours(config):
+    """Số giờ làm mỗi ngày (mẫu số đơn giá giờ), kẹp trong 1–24."""
+    hours = finite_number((config.get("salary", {}) or {}).get("work_hours", 8.0), 8.0)
+    return max(1.0, min(24.0, hours))
 
 
 def get_work_minutes(config):
@@ -396,11 +403,8 @@ def get_ot_multiplier(day, config, weekdays=None):
     sal = config.get("salary", {}) or {}
 
     def _f(key, default):
-        try:
-            v = float(sal.get(key, default))
-            return v if v > 0 else default
-        except (TypeError, ValueError):
-            return default
+        v = finite_number(sal.get(key, default), default)
+        return v if v > 0 else default
 
     is_hol, hol_name = find_holiday(day, config.get("holidays") or [], day_off_only=True)
     if is_hol:
@@ -607,10 +611,7 @@ def estimate_period_pay(start, end, config):
              work_days = số ngày công quy đổi (trừ phần giờ làm thiếu), vd 25.5 — base/ot/total = 0 nếu chưa nhập lương.
     """
     s = summarize_days(start, end, config)
-    try:
-        monthly = float((config.get("salary", {}) or {}).get("monthly", 0) or 0)
-    except (TypeError, ValueError):
-        monthly = 0.0
+    monthly = finite_number((config.get("salary", {}) or {}).get("monthly", 0) or 0, 0.0)
     daily = monthly / s["standard"] if s["standard"] > 0 else 0.0
     hourly = daily / get_work_hours(config)
     base = max(0.0, daily * s["paid"] - hourly * s["short_hours"])

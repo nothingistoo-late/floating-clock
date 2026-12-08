@@ -51,6 +51,12 @@ Name: "autostart"; Description: "Tự động khởi động cùng Windows khi m
 Source: "..\dist\FloatingClock.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; Trình phát mpv cho tính năng xem YouTube khi rê chuột (để ngoài exe onefile cho khởi động nhanh)
 Source: "..\app\bin\mpv.exe"; DestDir: "{app}\app\bin"; Flags: ignoreversion skipifsourcedoesntexist
+; mpv là GPL → luôn phát hành kèm giấy phép & thông tin bản build (nguồn mã tương ứng)
+Source: "..\app\bin\mpv-LICENSE.GPL.txt"; DestDir: "{app}\app\bin"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\app\bin\mpv-BUILD-INFO.txt"; DestDir: "{app}\app\bin"; Flags: ignoreversion skipifsourcedoesntexist
+; Giấy phép của Floating Clock & các thành phần bên thứ ba
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

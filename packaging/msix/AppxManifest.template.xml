@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest gói MSIX cho Microsoft Store — build_msix.ps1 thay các {{...}} rồi đóng gói.
+  Identity Name / Publisher / PublisherDisplayName: lấy ở Partner Center
+  (Sản phẩm > Product identity) sau khi đặt tên app; để trống thì script dùng giá trị thử nghiệm.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="{{IDENTITY_NAME}}"
+    Publisher="{{PUBLISHER}}"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Floating Clock</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <!-- Ngôn ngữ khai ở đây phải có trang giới thiệu tương ứng trên Store -->
+  <Resources>
+    <Resource Language="vi-VN" />
+  </Resources>
+
+  <Applications>
+    <Application Id="FloatingClock" Executable="FloatingClock.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Floating Clock"
+        Description="Đồng hồ nổi trên màn hình: đếm ngược tan làm, đếm tiền lương theo giây, Pomodoro, ngày lễ Âm lịch."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Khởi động cùng Windows: mặc định TẮT, người dùng tự bật trong Cài đặt > Ứng dụng > Khởi động
+             (app mở trang này qua menu "Khởi động cùng Windows...") -->
+        <desktop:Extension Category="windows.startupTask" Executable="FloatingClock.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="FloatingClockStartup" Enabled="false" DisplayName="Floating Clock" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

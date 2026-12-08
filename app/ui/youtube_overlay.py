@@ -448,6 +448,11 @@ class YouTubeOverlay:
         # từ đó về sau chỉ dời vị trí bằng SWP_NOACTIVATE → không cướp focus nữa
         win.deiconify()
         hide_from_taskbar(win)
+        # Pro "Tàng hình khi chia sẻ màn hình" đang bật → popup video cũng tàng hình theo
+        try:
+            self.app.apply_capture_privacy(win)
+        except Exception:
+            pass
         self._park_offscreen()
 
     def _teardown_window(self):

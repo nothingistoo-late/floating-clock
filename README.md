@@ -109,6 +109,26 @@ App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (c�
     - **Giao diện Sáng / Tối**: mặc định Sáng mềm, có chế độ tối Than chì. Chuyển trong menu chuột phải ("Chuyển sang giao diện tối/sáng") hoặc Bảng điều khiển → Giao diện & AI; mọi cửa sổ đổi màu ngay.
     - **Phong cách**: font **Be Vietnam Pro** (gói kèm app, giấy phép OFL), bo góc mềm, không dùng emoji. Bảng điều khiển có thanh điều hướng bên trái; menu chuột phải gọn với các nhóm Chế độ · Tiện ích · Hiển thị · Hệ thống.
 
+### 💎 Floating Clock Pro (mua 1 lần, dùng mãi)
+
+App vẫn miễn phí như cũ — Pro chỉ mở thêm các món "có thì sướng". Các tính năng này nằm thành **một nhóm riêng giữa menu chuột phải** (tiêu đề *Floating Clock Pro* màu xanh) — bấm tiêu đề để xem cách mua & dán key.
+
+18. **💸 Lương của tôi đi đâu?**
+    - Bật lên rồi làm việc bình thường: app đếm thời gian dùng từng app / trang web **trong giờ làm** (trừ nghỉ trưa, có tính lúc tăng ca) và quy ra tiền lương — *"Hôm nay công ty trả 108.000đ để fen lướt Facebook"*. Menu chuột phải hiện luôn *"hôm nay lướt mất ..."*.
+    - Miễn phí: xem tổng hôm nay (tên app bị che). Pro: hiện tên từng app, xem 7 ngày / tháng này, **chép ảnh thẻ kết quả** để dán lên Facebook / Zalo.
+    - Riêng tư: mặc định **tắt**; chỉ lưu tên app đã phân loại + số giây vào `usage_stats.json` trên máy — không lưu tiêu đề cửa sổ, không gửi đi đâu.
+19. **🐷 Heo đất mục tiêu**
+    - Đặt mục tiêu (iPhone 25 triệu, đi Đà Lạt...) và tỷ lệ bỏ heo (vd 20% lương): heo **đầy dần theo lương chạy từng giây**, có thanh tiến độ ngay trên đồng hồ (double-click để mở) và ước tính *"còn ~42 ngày làm nữa"*. Đủ tiền thì mèo chúc mừng.
+    - Tiền trong heo = số có sẵn + tỷ lệ × lương **thực nhận** từ lúc đặt mục tiêu (theo Lịch đi làm: ngày công, tăng ca, thưởng, bị trừ — đã trừ BHXH / thuế nếu đang bật). Các mục tiêu cộng lại trích tối đa 100% lương. Cần bật tính lương.
+    - Bấm **Sửa** để đổi tên, số tiền cần, % lương, số đang có trong heo, hoặc **bỏ heo thêm** (thưởng Tết, tiền ngoài) — số đã tích được giữ nguyên.
+    - Miễn phí: 1 mục tiêu. Pro: tới 5 mục tiêu (đồng hồ xoay vòng 8 giây / cái), chép ảnh để khoe.
+20. **🏅 Hồ sơ công sở**
+    - Tổng kết đi làm: số ngày công, tăng ca (giờ & tiền), lương kiếm được, giờ đến trung bình / sớm nhất, về muộn nhất, **chuỗi ngày tan làm đúng giờ**, thời gian lướt web.
+    - **12 huy hiệu** để săn: Chim sớm, Tan làm đúng giờ, Chiến thần OT, Cú đêm văn phòng, Chuyên cần, Heo đầy bụng... Mở được huy hiệu mới thì mèo báo.
+    - Giờ đến / về: app tự ghi lúc dùng máy đầu & cuối mỗi ngày (chỉ giờ phút, vào `work_journal.json` trên máy); tắt được trong hộp thoại.
+    - Miễn phí: xem Tháng này. Pro: Năm nay / Tất cả, tường huy hiệu, chép ảnh để khoe.
+21. **🙈 Tàng hình khi chia sẻ màn hình** (Pro): đồng hồ vẫn hiện với bạn nhưng biến mất khi share màn hình Teams / Zoom / Meet, chụp hay quay màn hình (Windows 10 bản 2004 trở lên).
+
 ---
 
 ## ⌨️ Phím Tắt & Thao Tác Nhanh
@@ -146,8 +166,13 @@ python main.py
 
 Hoặc nhấp đúp `run_clock.bat` (tự tìm `pythonw` để chạy ẩn, không hiện cửa sổ cmd).
 
-- Cấu hình lưu tại `clock_config.json` cạnh ứng dụng (đã gitignore). Xem mẫu: `clock_config.example.json`.
-- Lỗi phát sinh được ghi vào `floating_clock_error.log`.
+- Cấu hình lưu tại `clock_config.json`: khi chạy từ mã nguồn thì nằm ngay thư mục dự án (đã gitignore);
+  bản exe (cài đặt / portable / Microsoft Store) lưu ở `%LOCALAPPDATA%\FloatingClock\` — config cũ cạnh exe được tự chép sang.
+  Xem mẫu: `clock_config.example.json`.
+- Lỗi phát sinh được ghi vào `floating_clock_error.log` (cùng thư mục với config).
+- API key AI được mã hoá bằng DPAPI của Windows trước khi ghi vào config: chép file sang máy / tài khoản khác thì key không dùng được (cần nhập lại).
+- CI tải yt-dlp / mpv / PyInstaller theo **phiên bản ghim + SHA256**. Cập nhật lên bản mới: `python .github/scripts/update_pins.py`.
+- Đóng gói cho Microsoft Store (MSIX): xem [`packaging/msix/README.md`](packaging/msix/README.md).
 - Tính năng YouTube cần `mpv.exe` và `yt-dlp.exe` trong `app\bin\` (CI tự tải khi build).
 
 ### 📦 Build
@@ -164,10 +189,54 @@ Bộ cài đặt được build bằng **Inno Setup** từ `installer\installer.
 
 ```
 app/
-├── core/       # Logic thuần: lương, ngày lễ, âm lịch, Win32, autostart, logger
-├── services/   # Dịch vụ nền: AI, âm thanh, thời tiết, cập nhật, YouTube, mascot
+├── core/       # Logic thuần: lương, ngày lễ, âm lịch, Win32, autostart, logger, bản quyền Pro, heo đất, hồ sơ công sở
+├── services/   # Dịch vụ nền: AI, âm thanh, thời tiết, cập nhật, YouTube, mascot, đếm giờ dùng app, sổ giờ đến / về
 ├── ui/         # Cửa sổ chính, menu chuột phải, các hộp thoại
 ├── assets/     # Icon, sprite mèo, âm thanh
 ├── config.py   # Đọc / ghi cấu hình
 └── messages.py # Toàn bộ câu chữ hiển thị
+tests/          # Kiểm thử tự động: lương, thuế, lịch đi làm, Âm lịch, key Pro, đếm giờ dùng app, heo đất, hồ sơ công sở
+tools/          # Công cụ của tác giả (tạo key Pro) — không đóng gói vào app
 ```
+
+### 🧪 Chạy kiểm thử
+
+Không cần cài thêm thư viện:
+
+```bash
+python -m unittest discover -s tests -t . -v
+```
+
+CI tự chạy bộ test này trước khi build bản phát hành — test hỏng thì không ra bản mới.
+
+---
+
+## ☕ Ủng hộ tác giả
+
+Menu chuột phải → **Ủng hộ tác giả...** (QR chuyển khoản, Momo, Ko-fi, hoặc tặng sao trên GitHub).
+Cấu hình thông tin: `DONATE_INFO` trong `app/constants.py`, ảnh QR đặt tại `app/assets/donate/qr.png`.
+
+### 🔑 Bán key Pro (dành cho tác giả)
+
+Key là chữ ký số **Ed25519** (`FC1-<dữ liệu>.<chữ ký>`), app kiểm tra **offline** bằng khóa công khai trong `app/core/license.py`.
+Giá & nội dung chuyển khoản: `PRO_INFO` trong `app/constants.py`.
+
+```bash
+python tools/make_key.py genkey                          # 1 lần duy nhất: tạo cặp khóa
+python tools/make_key.py make "Nguyễn Văn A" a@gmail.com # mỗi đơn: in key + mẫu email để gửi
+python tools/make_key.py check FC1-xxxx.yyyy             # kiểm tra key khách báo lỗi
+python tools/make_key.py list [tìm kiếm]                 # tra lại key đã bán (khách mất mail)
+```
+
+Khóa **bí mật** nằm ở `%USERPROFILE%\.floating-clock-license\private_key.txt` (ngoài repo) — **sao lưu cẩn thận, không commit, không gửi ai**. Mất file này thì không tạo được key mới khớp với các bản app đã phát hành.
+
+## 📜 Giấy phép
+
+Mã nguồn: **PolyForm Noncommercial 1.0.0** kèm điều khoản bổ sung — xem [`LICENSE`](LICENSE).
+
+- Ai cũng được tải và dùng **bản chính thức** miễn phí, kể cả dùng ở công ty.
+- Được xem / học / sửa mã nguồn cho mục đích phi thương mại.
+- **Không** được bán lại, cho thuê hay phát hành bản sửa đổi để kiếm tiền khi chưa được tác giả đồng ý bằng văn bản.
+- Chỉ tải app tại trang [Releases](https://github.com/nothingistoo-late/floating-clock/releases) chính thức.
+
+Các thành phần đi kèm (mpv — GPL, yt-dlp, font Be Vietnam Pro, âm thanh) giữ giấy phép riêng — xem [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

@@ -13,6 +13,7 @@ from tkinter import colorchooser, messagebox, ttk  # noqa: F401 (colorchooser gi
 
 from app.constants import APP_VERSION, CITY_COORDINATES
 from app.core.autostart import is_start_with_windows, set_start_with_windows
+from app.core.packaging import is_msix_packaged
 from app.core.holidays import next_occurrence
 from app.core.salary_calculator import calculate_salary_info, get_payday_countdown_info
 from app.core.tax_calculator import (
@@ -24,9 +25,9 @@ from app.core.tax_calculator import (
     get_tax_settings,
     parse_brackets,
 )
-from app.core.text_utils import strip_emoji
+from app.core.text_utils import parse_number, strip_emoji
 from app.core.work_calendar import describe_weekdays, fmt_minutes, get_salary_period, get_work_weekdays, summarize_days
-from app.messages import HOLIDAYS_DATA
+from app.messages import HOLIDAYS_DATA, STORE_TEXTS
 from app.services.sound_service import sound_mgr
 from app.ui import theme
 from app.ui.widgets import (
@@ -58,6 +59,10 @@ PAGE_INFO = {
 }
 
 WIN_W, WIN_H = 900, 640
+
+# Giới hạn ô nhập lương: chặn số vô lý (gõ nhầm cả trăm chữ số → float vô cực, làm hỏng mọi phép tính)
+MAX_MONEY = 1_000_000_000_000      # 1.000 tỷ đ
+MAX_OT_MULTIPLIER = 10
 
 
 class ControlCenterDialog(ThemedDialog):
@@ -449,24 +454,24 @@ class ControlCenterDialog(ThemedDialog):
     def _save_salary_settings(self):
         try:
             mon = parse_thousands(self.ent_salary_monthly.get())
-            hrs = float(self.ent_sal_hours.get().strip().replace(",", "."))
+            if mon > MAX_MONEY:
+                raise ValueError("Lương tháng quá lớn")
+            hrs = parse_number(self.ent_sal_hours.get(), "Số giờ làm mỗi ngày", 0, 24)
             p_val = int(self.spin_sal_payday.get().strip())
             if not (1 <= p_val <= 31):
                 raise ValueError("Ngày nhận lương phải từ 1 đến 31")
-            ot_wd = float(self.ent_ot_wd.get().strip().replace(",", "."))
-            ot_sun = float(self.ent_ot_sun.get().strip().replace(",", "."))
-            ot_hol = float(self.ent_ot_hol.get().strip().replace(",", "."))
-            if ot_wd <= 0 or ot_sun <= 0 or ot_hol <= 0:
-                raise ValueError("Hệ số tăng ca phải lớn hơn 0")
+            ot_wd = parse_number(self.ent_ot_wd.get(), "Hệ số tăng ca ngày thường", 0, MAX_OT_MULTIPLIER)
+            ot_sun = parse_number(self.ent_ot_sun.get(), "Hệ số tăng ca ngày nghỉ", 0, MAX_OT_MULTIPLIER)
+            ot_hol = parse_number(self.ent_ot_hol.get(), "Hệ số tăng ca ngày lễ", 0, MAX_OT_MULTIPLIER)
             bhxh_base = parse_thousands(self.ent_bhxh_base.get())
-            bhxh_rate = float(self.ent_bhxh_rate.get().strip().replace(",", "."))
-            if not (0 <= bhxh_rate <= 100):
-                raise ValueError("Tỷ lệ BHXH phải trong khoảng 0–100%")
+            bhxh_rate = parse_number(self.ent_bhxh_rate.get(), "Tỷ lệ BHXH (%)", 0, 100, allow_low=True)
             tax_dep = int(self.spin_tax_dep.get().strip() or 0)
             if not (0 <= tax_dep <= 20):
                 raise ValueError("Số người phụ thuộc phải từ 0 đến 20")
             tax_personal = parse_thousands(self.ent_tax_personal.get())
             tax_dependent = parse_thousands(self.ent_tax_dependent.get())
+            if max(bhxh_base, tax_personal, tax_dependent) > MAX_MONEY:
+                raise ValueError("Số tiền nhập quá lớn")
             tax_brackets = parse_brackets(self.ent_tax_limits.get(), self.ent_tax_rates.get())
 
             self.app.config["payday_day"] = p_val
@@ -1122,18 +1127,29 @@ class ControlCenterDialog(ThemedDialog):
         c = self._card(page, "Nhắc nhở & hệ thống")
         grid = tk.Frame(c, bg=self.p["surface"])
         grid.pack(fill="x")
-        for i, (text, val, cmd) in enumerate([
+        store_build = is_msix_packaged()
+        sys_toggles = [
             ("Nhắc uống nước mỗi 45 phút", cfg.get("water_reminder", {}).get("enabled", True), self._toggle_water_setting),
             ("Âm thanh chuông báo", cfg.get("sound_enabled", True), self._toggle_sound_setting),
-            ("Khởi động cùng Windows", is_start_with_windows(), self._toggle_autostart_setting),
-            ("Tự kiểm tra bản mới khi mở app", cfg.get("check_updates_on_startup", True), self._toggle_check_update_setting),
-        ]):
+        ]
+        if not store_build:
+            # Bản Microsoft Store: khởi động cùng Windows bật trong Cài đặt Windows, cập nhật do Store lo
+            sys_toggles += [
+                ("Khởi động cùng Windows", is_start_with_windows(), self._toggle_autostart_setting),
+                ("Tự kiểm tra bản mới khi mở app", cfg.get("check_updates_on_startup", True), self._toggle_check_update_setting),
+            ]
+        for i, (text, val, cmd) in enumerate(sys_toggles):
             var = tk.BooleanVar(value=val)
             self._toggle_vars[cmd.__name__] = var
             ToggleSwitch(grid, text, var, command=cmd).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 28), pady=4)
         row = self._row(c, (12, 0))
-        label(row, f"Phiên bản {APP_VERSION}", color="text3", bg=self.p["surface"]).pack(side="left")
-        self._btn(row, "Kiểm tra bản mới", lambda: self.app.check_for_updates(interactive=True)).pack(side="right")
+        if store_build:
+            label(row, f"Phiên bản {APP_VERSION}  ·  {STORE_TEXTS['update_note']}", color="text3",
+                  bg=self.p["surface"]).pack(side="left")
+            self._btn(row, STORE_TEXTS["autostart_menu"], self.app.open_startup_settings).pack(side="right")
+        else:
+            label(row, f"Phiên bản {APP_VERSION}", color="text3", bg=self.p["surface"]).pack(side="left")
+            self._btn(row, "Kiểm tra bản mới", lambda: self.app.check_for_updates(interactive=True)).pack(side="right")
 
         task = cfg.get("focus_task", {})
         c = self._card(page, "Việc quan trọng hôm nay", "Giữ đúng 1 mục tiêu hiển thị cạnh đồng hồ để không bị xao nhãng.")

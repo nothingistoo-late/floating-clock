@@ -1,5 +1,5 @@
 """
-Error logger dùng chung — ghi lỗi ra floating_clock_error.log cạnh ứng dụng.
+Error logger dùng chung — ghi lỗi ra floating_clock_error.log trong thư mục dữ liệu (cạnh file config).
 Tách riêng khỏi app/main.py để các module UI import được mà không bị vòng import.
 """
 import datetime
@@ -7,9 +7,10 @@ import os
 import time
 import traceback
 
-from app.config import APP_DIR
+from app.config import DATA_DIR
 
-LOG_FILE = os.path.join(APP_DIR, "floating_clock_error.log")
+# Cùng chỗ với config (%LOCALAPPDATA%\FloatingClock khi chạy bản exe) — thư mục cài đặt có thể chỉ đọc
+LOG_FILE = os.path.join(DATA_DIR, "floating_clock_error.log")
 
 # Chống spam log: cùng một lỗi lặp lại liên tục (vd: trong vòng lặp 50ms) chỉ ghi 1 lần / khoảng thời gian
 _last_logged = {}

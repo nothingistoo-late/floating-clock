@@ -4,15 +4,15 @@ Main Floating Clock Window UI and Core Event Loops
 from datetime import datetime, timedelta
 import math
 import os
-import sys
 import time
 import tkinter as tk
-from tkinter import colorchooser, ttk
+from tkinter import colorchooser
 
 from app.config import APP_DIR, BUNDLE_DIR, load_config, save_config
 from app.constants import APP_VERSION
 from app.core.autostart import is_start_with_windows, set_start_with_windows
-from app.core.salary_calculator import calculate_salary_info, get_payday_countdown_info
+from app.core.packaging import is_msix_packaged, open_startup_settings
+from app.core.salary_calculator import calculate_salary_info
 from app.core.system_monitor import get_cpu_usage_percent, get_ram_usage_percent
 from app.core.win32_utils import (
     GlobalHotkeyManager,
@@ -34,6 +34,7 @@ from app.services.weather_service import WeatherManager
 from app.ui.context_menu import ContextMenuBuilder
 from app.ui.dialogs.alert_dialog import AlertNotificationDialog
 from app.ui.dialogs.control_center import ControlCenterDialog
+from app.ui.dialogs.donate_dialog import DonateDialog
 from app.ui.dialogs.hydration_dialog import HydrationReminderDialog
 from app.ui.dialogs.task_dialog import QuickTaskDialog
 from app.ui.dialogs.update_dialog import UpdateNotificationDialog
@@ -51,7 +52,19 @@ from app.services.youtube_player import parse_youtube_url
 from app.core.salary_calculator import clear_ot_session, is_holiday_date, is_scheduled_workday, reset_ot_session_if_needed
 from app.core.logger import log_exception_throttled
 from app.services.mascot_service import MascotManager
-from app.messages import ALERT_MESSAGES
+from app.messages import ALERT_MESSAGES, CAPTURE_TEXTS, GOALS_TEXTS, PROFILE_TEXTS, STORE_TEXTS
+from app.core.app_usage import CAT_FUN, is_paid_moment
+from app.core.license import LicenseManager
+from app.core.savings_goals import GoalProgress, get_goals, goals_settings, save_goals
+from app.core.screen_privacy import set_hidden_from_capture, supports_hide_from_capture
+from app.core.work_profile import BADGE_NAMES, unlock_new_badges
+from app.services.journal_tracker import JournalTracker
+from app.services.usage_tracker import UsageTracker
+from app.ui.dialogs.goals_dialog import GoalsDialog
+from app.ui.dialogs.pro_dialog import ProDialog
+from app.ui.dialogs.profile_dialog import ProfileDialog
+from app.ui.dialogs.usage_report_dialog import UsageReportDialog
+from app.ui.widgets import text_width
 from tkinter import messagebox
 
 
@@ -59,6 +72,14 @@ class FloatingClock:
     def __init__(self, root):
         self.root = root
         self.config = load_config()
+        # Bản quyền Pro (key ký số, kiểm tra offline) + các tính năng Pro
+        self.license = LicenseManager(self.config, save_callback=self.save_config)
+        self.license.subscribe(self._on_license_changed)
+        self.usage = UsageTracker(self.config, self_activity=self._usage_self_activity)
+        self.journal = JournalTracker(self.config)          # giờ đến / về cho Hồ sơ công sở
+        self.goal_progress = GoalProgress(self.config)      # Heo đất mục tiêu
+        self._goal_bar_sig = None
+        self._next_badge_check = time.monotonic() + 20      # khởi động xong một lúc mới xét huy hiệu
 
         sound_mgr.sound_enabled = self.config.get("sound_enabled", True)
         # Bộ quy chuẩn giao diện (Sáng mềm / Than chì) — cửa sổ đã chuyển sang theme mới tự vẽ lại khi đổi
@@ -191,7 +212,7 @@ class FloatingClock:
         self.root.after(50, self._sync_autohide_alpha)
 
         # Tự động kiểm tra bản cập nhật ngầm sau khi app khởi động xong
-        if self.config.get("check_updates_on_startup", True):
+        if self.config.get("check_updates_on_startup", True) and not is_msix_packaged():
             self.root.after(4000, lambda: self.check_for_updates(interactive=False))
 
     def save_config(self):
@@ -478,8 +499,253 @@ class FloatingClock:
         self._weather_dialog = WeatherForecastDialog(self)
         self._bind_dialog_restore(self._weather_dialog)
 
+    def open_donate_dialog(self):
+        """Menu chuột phải → Ủng hộ tác giả (QR / chuyển khoản / Momo / Ko-fi / sao GitHub)."""
+        dlg = getattr(self, "_donate_dialog", None)
+        if dlg:
+            try:
+                if dlg.winfo_exists():
+                    self._show_tracked_dialog(dlg)
+                    return
+            except Exception:
+                pass
+        self._donate_dialog = DonateDialog(self)
+        self._bind_dialog_restore(self._donate_dialog)
+
+    # ---------------- 💎 FLOATING CLOCK PRO ----------------
+    def _open_single_dialog(self, attr, factory):
+        """Mở hộp thoại (mỗi loại 1 cái): đang mở rồi thì đưa lên trên, chưa có thì tạo mới."""
+        dlg = getattr(self, attr, None)
+        if dlg:
+            try:
+                if dlg.winfo_exists():
+                    self._show_tracked_dialog(dlg)
+                    return dlg
+            except Exception:
+                pass
+        dlg = factory()
+        setattr(self, attr, dlg)
+        self._bind_dialog_restore(dlg)
+        return dlg
+
+    def open_pro_dialog(self, reason=None):
+        """Menu → Floating Clock Pro; hoặc bấm vào tính năng Pro khi chưa kích hoạt (reason = tên tính năng)."""
+        old = getattr(self, "_pro_dialog", None)
+        if reason and old:
+            try:
+                old.close()   # mở lại để hiện đúng dòng "X là tính năng Pro"
+            except Exception:
+                pass
+            self._pro_dialog = None
+        self._open_single_dialog("_pro_dialog", lambda: ProDialog(self, reason=reason))
+
+    def open_usage_dialog(self):
+        """Menu → Tiện ích → Lương của tôi đi đâu?"""
+        self._open_single_dialog("_usage_dialog", lambda: UsageReportDialog(self))
+
+    def _usage_self_activity(self):
+        """
+        Đang dùng chính đồng hồ: video YouTube trên đồng hồ đang phát → tính là "YouTube"
+        (mpv vẽ vào cửa sổ của app nên Windows báo cửa sổ đang dùng là đồng hồ). Còn lại → không tính.
+        """
+        yt = getattr(self, "youtube", None)
+        try:
+            if yt is not None and yt.is_active() and not (yt.player.status or {}).get("paused"):
+                return "YouTube", CAT_FUN
+        except Exception:
+            pass
+        return None
+
+    def open_goals_dialog(self):
+        """Menu → Heo đất mục tiêu (hoặc double-click thanh heo đất trên đồng hồ)."""
+        self._open_single_dialog("_goals_dialog", lambda: GoalsDialog(self))
+
+    def open_profile_dialog(self):
+        """Menu → Hồ sơ công sở"""
+        self._open_single_dialog("_profile_dialog", lambda: ProfileDialog(self))
+
+    def _on_license_changed(self):
+        # Gỡ key → tắt luôn tàng hình (tính năng Pro); kích hoạt → bật lại nếu trước đó đã chọn
+        self.apply_capture_privacy()
+
+    def toggle_hide_from_capture(self):
+        """Menu → Hiển thị → Tàng hình khi chia sẻ màn hình (Pro)."""
+        if not self.license.is_pro:
+            self.open_pro_dialog(CAPTURE_TEXTS["menu"])
+            return
+        if not supports_hide_from_capture():
+            self._safe_messagebox("showwarning", CAPTURE_TEXTS["menu"], CAPTURE_TEXTS["unsupported"])
+            return
+        want = not self.config.get("hide_from_capture", False)
+        self.config["hide_from_capture"] = want
+        if not self.apply_capture_privacy() and want:
+            self.config["hide_from_capture"] = False
+            self._safe_messagebox("showwarning", CAPTURE_TEXTS["menu"], CAPTURE_TEXTS["failed"])
+        elif want:
+            self.show_mascot_speech_bubble(CAPTURE_TEXTS["on_toast"])
+        self.save_config()
+
+    def capture_privacy_active(self):
+        return bool(self.config.get("hide_from_capture", False) and self.license.is_pro)
+
+    def apply_capture_privacy(self, window=None):
+        """
+        Áp tàng hình (hoặc bỏ) cho đồng hồ + các cửa sổ nổi đi kèm (bong bóng thoại, popup YouTube).
+        window: chỉ áp cho 1 cửa sổ vừa tạo. Trả về True nếu đồng hồ chính áp được.
+        """
+        enable = self.capture_privacy_active()
+        if window is not None:
+            if enable:
+                set_hidden_from_capture(window, True)
+            return True
+        ok = set_hidden_from_capture(self.root, enable) if (enable or supports_hide_from_capture()) else True
+        for extra in (getattr(self, "_mascot_bubble", None), getattr(getattr(self, "youtube", None), "win", None)):
+            try:
+                if extra is not None and extra.winfo_exists():
+                    set_hidden_from_capture(extra, enable)
+            except Exception:
+                pass
+        return ok
+
+    # ---------------- Chạy nền: đếm giờ dùng app, sổ giờ đến / về, heo đất, huy hiệu ----------------
+    def _is_paid_moment(self, now=None):
+        """Lúc này có đang trong giờ được trả lương không (giờ làm trừ nghỉ trưa, hoặc đang tăng ca)."""
+        now = now or datetime.now()
+        wd = self.config.get("work_departure", {})
+        try:
+            dep, _ = self.get_today_departure_info(now)
+        except Exception:
+            dep = wd.get("mon_fri_time", "17:45")
+        ot_active = bool((self._cached_salary_info or {}).get("ot_active"))
+        return is_paid_moment(now, wd.get("start_time", "08:30"), dep, wd.get("lunch_start", "12:00"),
+                              wd.get("lunch_end", "13:15"), workday=is_scheduled_workday(now, self.config),
+                              ot_active=ot_active)
+
+    def _today_schedule(self, now):
+        """(giờ vào làm, giờ tan làm "HH:MM", hôm nay có phải ngày làm) — ghi kèm sổ giờ đến / về."""
+        wd = self.config.get("work_departure", {})
+        try:
+            dep, _ = self.get_today_departure_info(now)
+        except Exception:
+            dep = wd.get("mon_fri_time", "17:45")
+        return wd.get("start_time", "08:30"), str(dep)[:5], is_scheduled_workday(now, self.config)
+
+    def _tick_background_features(self, now):
+        try:
+            self.usage.tick(now, lambda: self._is_paid_moment(now))
+        except Exception:
+            log_exception_throttled(source="UsageTracker")
+        try:
+            self.journal.tick(now, lambda: self._today_schedule(now))
+        except Exception:
+            log_exception_throttled(source="JournalTracker")
+        if time.monotonic() >= self._next_badge_check:
+            self._next_badge_check = time.monotonic() + 600   # 10 phút xét 1 lần
+            self.check_badges()
+
+    def check_badges(self):
+        """Xét huy hiệu mới (Hồ sơ công sở) → lưu + bong bóng chúc mừng. Bản miễn phí cũng mở được, chỉ là
+        xem bộ sưu tập cần Pro."""
+        try:
+            new = unlock_new_badges(self.config, self.journal.journal, self.usage.store)
+        except Exception:
+            log_exception_throttled(source="Badges")
+            return
+        if not new:
+            return
+        self.save_config()
+        key = "badge_toast" if self.license.is_pro else "badge_toast_free"
+        self.show_mascot_speech_bubble(PROFILE_TEXTS[key].format(name=BADGE_NAMES[new[-1]]))
+
+    # ---------------- Heo đất mục tiêu trên đồng hồ ----------------
+    def active_goals(self):
+        """Mục tiêu chưa đầy heo (bản miễn phí chỉ dùng mục tiêu đầu tiên)."""
+        goals = [g for g in get_goals(self.config) if not g["done"]]
+        return goals if self.license.is_pro else goals[:1]
+
+    def goal_progress_of(self, goal, now=None):
+        now = now or datetime.now()
+        return self.goal_progress.progress(goal, now.date(), self._cached_salary_info)
+
+    def _goal_bar_wanted(self):
+        sal = self.config.get("salary", {})
+        return bool(sal.get("enabled", False) and goals_settings(self.config).get("show_on_clock", True)
+                    and not self.config.get("mini_mode", False) and self.active_goals())
+
+    def _update_goal_bar(self, now):
+        """Gọi mỗi giây (cùng lúc với dòng lương): đánh dấu mục tiêu vừa đầy heo, vẽ lại thanh tiến độ."""
+        self._check_goals_done(now)
+        if not self._goal_bar_wanted():
+            if self.goal_bar.winfo_manager():
+                self.goal_bar.pack_forget()
+                self._goal_bar_sig = None
+                self.adjust_size_and_position(initial=False)
+            return
+        goals = self.active_goals()
+        goal = goals[int(time.time() // 8) % len(goals)]   # Pro nhiều mục tiêu → xoay vòng 8 giây / cái
+        pct = int(self.goal_progress_of(goal, now)["fraction"] * 100)
+        sig = (goal["name"], pct, theme.is_dark())
+        if sig != self._goal_bar_sig:
+            self._goal_bar_sig = sig
+            self._draw_goal_bar(goal["name"], pct)
+        if not self.goal_bar.winfo_manager():
+            self._pack_goal_bar()
+            self.adjust_size_and_position(initial=False)
+
+    def _pack_goal_bar(self):
+        """Đặt thanh heo đất ngay dưới dòng lương cuối cùng đang hiện (không có thì cuối đồng hồ)."""
+        anchor = next((w for w in (self.salary_month_label, self.salary_daily_label) if w.winfo_manager()), None)
+        if anchor is not None:
+            self.goal_bar.pack(anchor="center", pady=(2, 0), after=anchor)
+        else:
+            self.goal_bar.pack(anchor="center", pady=(2, 0))
+
+    def _draw_goal_bar(self, name, pct):
+        """Vẽ "Heo đất  iPhone ▬▬▬▬──── 37%" lên Canvas nhỏ (không dùng ký tự khối — font nào cũng đẹp)."""
+        p = theme.palette()
+        c = self.goal_bar
+        c.delete("all")
+        f_name = theme.font(self.root, 9)
+        f_pct = theme.font(self.root, 9, "bold")
+        name = name if len(name) <= 22 else name[:21] + "…"
+        bar_w, gap, h = 90, 8, 18
+        w_name = text_width(self.root, f_name, name)
+        w_pct = text_width(self.root, f_pct, "100%")
+        total = w_name + gap + bar_w + gap + w_pct
+        c.configure(width=total, height=h, bg=p["surface"])
+        mid = h // 2
+        c.create_text(0, mid, text=name, anchor="w", font=f_name, fill=p["text2"])
+        x0 = w_name + gap
+        c.create_line(x0 + 3, mid, x0 + bar_w - 3, mid, width=6, capstyle="round", fill=p["border"])
+        if pct > 0:
+            fill_to = x0 + 3 + (bar_w - 6) * min(100, pct) / 100.0
+            c.create_line(x0 + 3, mid, max(x0 + 3.5, fill_to), mid, width=6, capstyle="round", fill=p["accent"])
+        c.create_text(total, mid, text=f"{pct}%", anchor="e", font=f_pct, fill=p["accent"])
+
+    def _check_goals_done(self, now):
+        """Mục tiêu vừa đủ tiền → ghi ngày đầy heo, chúc mừng, xét huy hiệu "Heo đầy bụng"."""
+        if not self.config.get("salary", {}).get("enabled", False):
+            return
+        goals = get_goals(self.config)
+        changed = []
+        for g in goals:
+            if not g["done"] and self.goal_progress_of(g, now)["fraction"] >= 1.0:
+                g["done"] = now.date().isoformat()
+                changed.append(g)
+        if not changed:
+            return
+        save_goals(self.config, goals)
+        self.save_config()
+        self.show_mascot_speech_bubble(GOALS_TEXTS["done_toast"].format(name=changed[0]["name"]))
+        self._next_badge_check = 0
+
     def check_for_updates(self, interactive=False):
         """Kiểm tra bản cập nhật mới từ GitHub Releases (chỉ tự động chạy ngầm 1 lần/ngày khi khởi động)"""
+        if is_msix_packaged():
+            # Bản Microsoft Store: Store tự cập nhật, không tải bộ cài từ GitHub
+            if interactive:
+                self._safe_messagebox("showinfo", STORE_TEXTS["update_title"], STORE_TEXTS["update_body"])
+            return
         today_str = datetime.now().strftime("%Y-%m-%d")
         if not interactive:
             # Nếu là tự động kiểm tra ngầm, chỉ thực hiện nếu hôm nay chưa kiểm tra
@@ -833,6 +1099,7 @@ class FloatingClock:
                 self.pomo_ctrl_frame.pack_forget()
             self.salary_daily_label.pack_forget()
             self.salary_month_label.pack_forget()
+            self.goal_bar.pack_forget()
             if hasattr(self, "ot_btn"):
                 self.ot_btn.pack_forget()
             self.task_label.pack_forget()
@@ -906,6 +1173,8 @@ class FloatingClock:
 
         self.salary_daily_label = tk.Label(self.frame, text="", cursor="hand2")
         self.salary_month_label = tk.Label(self.frame, text="", cursor="hand2")
+        # Heo đất mục tiêu: "iPhone ▬▬▬── 37%" ngay dưới dòng lương (vẽ ở _draw_goal_bar)
+        self.goal_bar = tk.Canvas(self.frame, height=18, width=1, highlightthickness=0, bd=0, cursor="hand2")
         # Nút bắt đầu / đang tăng ca (chỉ hiện sau tan làm)
         self.ot_btn = tk.Label(self.frame, text="Bắt đầu tăng ca", cursor="hand2")
         self.task_label = tk.Label(self.frame, text="")
@@ -948,6 +1217,8 @@ class FloatingClock:
         )
         for w, size, weight, color in roles:
             w.configure(bg=bg, fg=p[color], font=f(size, weight))
+        self.goal_bar.configure(bg=bg)
+        self._goal_bar_sig = None   # vẽ lại thanh heo đất theo màu mới ở giây kế tiếp
         for btn in (self.btn_pomo_toggle, self.btn_pomo_reset, self.btn_pomo_skip):
             btn.restyle(bg=bg)
         self._apply_window_corners()
@@ -1078,6 +1349,7 @@ class FloatingClock:
         if self.config.get("mini_mode", False):
             self.salary_daily_label.pack_forget()
             self.salary_month_label.pack_forget()
+            self.goal_bar.pack_forget()
             self.ot_btn.pack_forget()
             self.task_label.pack_forget()
             self.sys_info_label.pack_forget()
@@ -1096,6 +1368,10 @@ class FloatingClock:
             self.salary_month_label.pack(anchor="center", pady=(1, 0))
         else:
             self.salary_month_label.pack_forget()
+        # Dòng lương vừa được xếp lại (có thể xuống cuối) → đặt lại thanh heo đất ngay dưới dòng lương
+        self.goal_bar.pack_forget()
+        if self._goal_bar_wanted() and self._goal_bar_sig is not None:
+            self._pack_goal_bar()
 
         self._update_ot_button_visibility()
 
@@ -1151,6 +1427,13 @@ class FloatingClock:
             sal_w.bind("<Button-3>", self.show_context_menu)
             sal_w.bind("<Double-Button-1>", self._on_salary_label_double_click)
 
+        # Thanh heo đất: kéo thả bình thường, double-click → mở Heo đất mục tiêu
+        self.goal_bar.bind("<ButtonPress-1>", self.start_drag)
+        self.goal_bar.bind("<B1-Motion>", self.do_drag)
+        self.goal_bar.bind("<ButtonRelease-1>", self.stop_drag)
+        self.goal_bar.bind("<Button-3>", self.show_context_menu)
+        self.goal_bar.bind("<Double-Button-1>", lambda e: (self.open_goals_dialog(), "break")[1])
+
         # Nút tăng ca
         self.ot_btn.bind("<ButtonPress-1>", self.start_drag)
         self.ot_btn.bind("<B1-Motion>", self.do_drag)
@@ -1176,7 +1459,7 @@ class FloatingClock:
         hover_widgets = [
             self.root, self.frame, self.main_row, self.time_label, self.sub_label,
             self.date_label, self.quote_label, self.mascot_label,
-            self.salary_daily_label, self.salary_month_label, self.ot_btn, self.task_label,
+            self.salary_daily_label, self.salary_month_label, self.goal_bar, self.ot_btn, self.task_label,
             self.sys_info_label, self.weather_label, self.sound_status_label,
         ]
         if hasattr(self, "pomo_ctrl_frame"):
@@ -1266,20 +1549,22 @@ class FloatingClock:
             bw = bubble.winfo_reqwidth()
             bh = bubble.winfo_reqheight()
 
-            # Vị trí: nổi ngay phía trên đầu bé mèo
-            mx = self.mascot_label.winfo_rootx()
-            my = self.mascot_label.winfo_rooty()
+            # Vị trí: nổi ngay phía trên đầu bé mèo (mèo đang ẩn → bám theo đồng hồ)
+            anchor = self.mascot_label if self.mascot_label.winfo_ismapped() else self.root
+            mx = anchor.winfo_rootx()
+            my = anchor.winfo_rooty()
 
             bx = max(10, mx - (bw // 3))
             by = my - bh - 6
             if by < 10:  # Nếu sát mép trên màn hình thì hiện phía dưới
-                by = my + self.mascot_label.winfo_height() + 6
+                by = my + anchor.winfo_height() + 6
 
             bubble.geometry(f"{bw}x{bh}+{bx}+{by}")
             bubble.deiconify()
             self._mascot_bubble = bubble
             bubble.after(0, lambda: hide_from_taskbar(bubble))
             bubble.after(0, lambda: theme.round_corners(bubble))
+            bubble.after(0, lambda: self.apply_capture_privacy(bubble))
 
             # Tự động đóng bong bóng thoại sau 3.0 giây (hủy bỏ timer cũ nếu người dùng click liên tiếp)
             self._bubble_timer = self.root.after(3000, self._close_mascot_bubble)
@@ -1759,11 +2044,13 @@ class FloatingClock:
 
         label_txt = alm.get("label", "Báo thức")
         time_txt = alm.get("time", "")
+        # Tên gốc của báo thức: báo lại nhiều lần vẫn chỉ "(Báo lại 5p) <tên gốc>", không dài dần
+        base_label = alm.get("snooze_base_label") or label_txt
 
         def snooze_action():
             snooze_dt = datetime.now() + timedelta(minutes=5)
             snooze_time = snooze_dt.strftime("%H:%M")
-            snooze_lbl = ALERT_MESSAGES["alarm_snooze_label"].format(label=label_txt)
+            snooze_lbl = ALERT_MESSAGES["alarm_snooze_label"].format(label=base_label)
             alarms = self.config.setdefault("alarms", [])
             # Chỉ giữ 1 entry snooze — ghi đè thay vì append mãi
             existing = next((a for a in alarms if a.get("is_snooze") or a.get("id") == "__snooze__"), None)
@@ -1774,6 +2061,7 @@ class FloatingClock:
                 "enabled": True,
                 "repeat": False,
                 "is_snooze": True,
+                "snooze_base_label": base_label,
             }
             if existing:
                 existing.update(payload)
@@ -2232,6 +2520,10 @@ class FloatingClock:
                     else:
                         if hasattr(self, "ot_btn"):
                             self.ot_btn.pack_forget()
+                    try:
+                        self._update_goal_bar(now)
+                    except Exception:
+                        log_exception_throttled(source="GoalBar")
 
                     if self.config.get("focus_task", {}).get("enabled", False):
                         t_txt = self.config.get("focus_task", {}).get("text", "")
@@ -2244,6 +2536,9 @@ class FloatingClock:
                         cpu_val = get_cpu_usage_percent()
                         ram_val = get_ram_usage_percent()
                         self.sys_info_label.configure(text=f"CPU {cpu_val}%  ·  RAM {ram_val}%")
+
+            # Chạy nền: đếm giờ dùng app, sổ giờ đến / về, huy hiệu
+            self._tick_background_features(now)
 
             # Cập nhật trạng thái thú cưng Pixel Cat
             self.update_mascot_sprite()
@@ -2576,8 +2871,17 @@ class FloatingClock:
         self.config["locked"] = not self.config["locked"]
         self.save_config()
 
+    def open_startup_settings(self):
+        """Bản Microsoft Store: hướng dẫn rồi mở Cài đặt Windows > Ứng dụng > Khởi động."""
+        self._safe_messagebox("showinfo", STORE_TEXTS["autostart_title"], STORE_TEXTS["autostart_body"])
+        if not open_startup_settings():
+            self._safe_messagebox("showwarning", STORE_TEXTS["autostart_title"], STORE_TEXTS["autostart_open_failed"])
+
     def toggle_windows_autostart(self):
         """Bật/tắt khởi động cùng Windows từ context menu — có feedback khi fail."""
+        if is_msix_packaged():
+            self.open_startup_settings()
+            return
         want = not is_start_with_windows()
         ok = set_start_with_windows(want)
         actual = is_start_with_windows()
@@ -2603,6 +2907,7 @@ class FloatingClock:
         if getattr(self, "_pending_click_through", False) or self.config.get("click_through", False):
             self.apply_click_through(True)
             self._pending_click_through = False
+        self.apply_capture_privacy()
 
     def _on_f8_hotkey(self):
         """Hotkey F8 toàn cục — có debounce để không đảo trạng thái 2 lần liên tiếp."""
@@ -2739,6 +3044,13 @@ class FloatingClock:
             self.hotkey_mgr.stop()
         except Exception:
             pass
+
+        # 4b. Ghi số liệu "Lương của tôi đi đâu?" & sổ giờ đến / về
+        for tracker in (self.usage, self.journal):
+            try:
+                tracker.flush()
+            except Exception:
+                pass
 
         # 5. Hủy cửa sổ Tkinter
         try:

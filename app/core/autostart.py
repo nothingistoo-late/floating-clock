@@ -4,12 +4,15 @@ Windows Autostart Manager (Registry Run + Startup folder)
 Lệnh Run luôn lấy theo chỗ app ĐANG CHẠY / ĐANG CÀI — không hardcode ổ đĩa hay path cũ.
 - Bản đóng gói (FloatingClock.exe): ghi đúng sys.executable hiện tại.
 - Dev/portable: ưu tiên FloatingClock.exe cạnh thư mục app, mới fallback pythonw + main.py.
+- Bản Microsoft Store (MSIX): KHÔNG ghi Registry (bị ảo hóa, Windows không đọc tới) — dùng StartupTask
+  khai báo trong AppxManifest.xml, người dùng bật / tắt trong Cài đặt Windows (xem app/core/packaging.py).
 """
 import os
 import re
 import sys
 import winreg
 from app.config import APP_DIR
+from app.core.packaging import is_msix_packaged
 
 REG_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APP_NAME = "FloatingClock"
@@ -159,7 +162,10 @@ def is_start_with_windows():
     True chỉ khi có cơ chế autostart CÒN HỢP LỆ:
     - Registry Run trỏ tới file còn tồn tại, hoặc
     - Shortcut trong thư mục Startup (từ installer cũ) còn tồn tại.
+    Bản Microsoft Store: luôn False (trạng thái nằm ở Cài đặt Windows, app không đọc được).
     """
+    if is_msix_packaged():
+        return False
     val = _read_run_value()
     if val and _command_targets_exist(val):
         return True
@@ -175,6 +181,8 @@ def repair_autostart_if_needed():
     - Đang chạy .exe đóng gói mà registry trỏ exe khác (đổi thư mục cài) → cập nhật
     Không tạo mới nếu user chưa từng bật autostart.
     """
+    if is_msix_packaged():
+        return False
     try:
         val = _read_run_value()
         if val is None:
@@ -208,7 +216,10 @@ def set_start_with_windows(enable=True):
     Bật/tắt tự khởi động cùng Windows.
     Bật: luôn ghi path của bản đang chạy (theo chỗ install hiện tại).
     Tắt: xóa Registry + shortcut Startup cũ.
+    Bản Microsoft Store: không làm gì (trả False) — gọi packaging.open_startup_settings() thay thế.
     """
+    if is_msix_packaged():
+        return False
     try:
         if enable:
             cmd = get_startup_command()

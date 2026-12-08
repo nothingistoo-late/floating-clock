@@ -1,0 +1,9 @@
+# Dependabot: các GitHub Action trong workflow được ghim theo commit SHA (an toàn hơn tag v4, v2...).
+# Dependabot tự mở Pull Request khi action có bản mới — xem changelog rồi merge là xong.
+# (yt-dlp / mpv / PyInstaller không do Dependabot lo — dùng: python .github/scripts/update_pins.py)
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

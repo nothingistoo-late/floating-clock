@@ -4,9 +4,11 @@ Configuration manager for Top Floating Clock
 import copy
 import json
 import os
+import shutil
 import sys
 from datetime import datetime
 
+from app.core import secret_store
 from app.core.holidays import migrate_legacy_holidays
 from app.messages import HOLIDAYS_DATA
 
@@ -18,7 +20,56 @@ else:
     APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     BUNDLE_DIR = APP_DIR
 
-CONFIG_FILE = os.path.join(APP_DIR, "clock_config.json")
+DATA_DIR_NAME = "FloatingClock"
+CONFIG_NAME = "clock_config.json"
+
+
+def resolve_data_dir(frozen, app_dir, local_appdata):
+    """
+    Thư mục lưu dữ liệu người dùng (config, log).
+    - Bản exe (cài đặt / portable / Microsoft Store): %LOCALAPPDATA%\\FloatingClock
+      → luôn ghi được, kể cả khi app cài vào Program Files hay WindowsApps (chỉ đọc).
+    - Chạy từ mã nguồn (dev): ngay thư mục dự án, không đụng tới cấu hình của bản đã cài.
+    """
+    if not frozen or not local_appdata:
+        return app_dir
+    return os.path.join(local_appdata, DATA_DIR_NAME)
+
+
+def _ensure_dir(path, fallback):
+    try:
+        os.makedirs(path, exist_ok=True)
+        return path
+    except OSError:
+        return fallback
+
+
+DATA_DIR = _ensure_dir(
+    resolve_data_dir(getattr(sys, "frozen", False), APP_DIR, os.environ.get("LOCALAPPDATA")),
+    APP_DIR,
+)
+CONFIG_FILE = os.path.join(DATA_DIR, CONFIG_NAME)
+# Bản ≤ v2.7 lưu config cạnh file exe
+LEGACY_CONFIG_FILE = os.path.join(APP_DIR, CONFIG_NAME)
+
+
+def migrate_legacy_config(legacy_file=None, config_file=None):
+    """
+    Bản cũ lưu config cạnh exe → chép sang thư mục dữ liệu mới (chỉ 1 lần, khi chỗ mới chưa có).
+    GIỮ NGUYÊN file cũ: lỡ quay về bản cũ thì cấu hình vẫn còn.
+    :return: True nếu đã chép
+    """
+    legacy_file = legacy_file or LEGACY_CONFIG_FILE
+    config_file = config_file or CONFIG_FILE
+    if os.path.normcase(os.path.abspath(legacy_file)) == os.path.normcase(os.path.abspath(config_file)):
+        return False
+    if os.path.exists(config_file) or not os.path.isfile(legacy_file):
+        return False
+    try:
+        shutil.copy2(legacy_file, config_file)
+        return True
+    except OSError:
+        return False
 
 DEFAULT_CONFIG = {
     "x": None,
@@ -172,7 +223,22 @@ DEFAULT_CONFIG = {
     "check_updates_on_startup": True,
     # Giao diện: "light" (Sáng mềm, mặc định) | "dark" (Than chì) — xem app/ui/theme.py
     "ui_theme": "light",
-    "last_update_check_date": ""
+    "last_update_check_date": "",
+    # 💎 Floating Clock Pro — key bản quyền (xem app/core/license.py)
+    "license": {"key": ""},
+    # "Lương của tôi đi đâu?" — đếm thời gian dùng app trong giờ làm (chỉ lưu trên máy, mặc định TẮT)
+    "usage_tracking": {
+        "enabled": False,
+        "idle_min": 3,              # rời chuột / phím quá bao nhiêu phút thì thôi đếm (xem video / họp: 30 phút)
+    },
+    # Tàng hình khi chia sẻ / chụp màn hình (Pro)
+    "hide_from_capture": False,
+    # Heo đất mục tiêu: [{id, name, price, pct (% lương bỏ heo), saved (có sẵn), start, offset, done}]
+    "goals": {"items": [], "show_on_clock": True},
+    # Hồ sơ công sở: huy hiệu đã mở {mã: "YYYY-MM-DD"}
+    "profile": {"badges": {}},
+    # Ghi giờ đến / về (giờ dùng máy đầu & cuối mỗi ngày) cho Hồ sơ công sở — chỉ lưu trên máy
+    "work_journal": {"enabled": True},
 }
 
 
@@ -191,8 +257,59 @@ def deep_merge(base, override):
     return result
 
 
+# ---------------- 🔐 BÍ MẬT TRONG CONFIG (API key) ----------------
+# Trên đĩa: "api_key" để trống, "api_key_protected" = "dpapi:..." (xem app/core/secret_store.py).
+# Trong bộ nhớ: "api_key" là chữ thường như cũ → các module khác không phải đổi gì.
+SECRET_FIELDS = (("ai_quotes", "api_key"),)
+PROTECTED_SUFFIX = "_protected"
+
+
+def encrypt_secrets_for_disk(config_dict):
+    """Bản sao để ghi ra file: bí mật → DPAPI. KHÔNG sửa dict đang dùng trong app."""
+    out = dict(config_dict)
+    for section, field in SECRET_FIELDS:
+        sec = config_dict.get(section)
+        if not isinstance(sec, dict):
+            continue
+        sec = dict(sec)
+        sec.pop(field + PROTECTED_SUFFIX, None)
+        plain = str(sec.get(field) or "").strip()
+        if plain:
+            try:
+                sec[field + PROTECTED_SUFFIX] = secret_store.protect(plain)
+                sec[field] = ""
+            except Exception:
+                pass  # không mã hóa được (rất hiếm) → giữ chữ thường, còn hơn làm mất key của người dùng
+        out[section] = sec
+    return out
+
+
+def decrypt_secrets_after_load(cfg):
+    """
+    Giải mã bí mật vào config trong bộ nhớ.
+    - Ô chữ thường có giá trị (config đời cũ / người dùng tự sửa file) → dùng luôn, lần ghi sau sẽ mã hóa.
+    - Không giải mã được (file chép từ máy / tài khoản khác) → để trống, người dùng nhập lại key.
+    :return: True nếu file đang chứa bí mật dạng chữ thường (nên ghi lại ngay để mã hóa)
+    """
+    needs_resave = False
+    for section, field in SECRET_FIELDS:
+        sec = cfg.get(section)
+        if not isinstance(sec, dict):
+            continue
+        protected = sec.pop(field + PROTECTED_SUFFIX, None)
+        if str(sec.get(field) or "").strip():
+            needs_resave = True
+        elif protected:
+            try:
+                sec[field] = secret_store.unprotect(protected)
+            except Exception:
+                sec[field] = ""
+    return needs_resave
+
+
 def load_config():
     """Tải file config hoặc trả về cấu hình mặc định"""
+    migrate_legacy_config()
     cfg = copy.deepcopy(DEFAULT_CONFIG)
     if os.path.exists(CONFIG_FILE):
         try:
@@ -210,6 +327,9 @@ def load_config():
                     except (TypeError, ValueError):
                         old_days = 22
                     cfg["salary"]["work_weekdays"] = [0, 1, 2, 3, 4, 5] if old_days > 22 else [0, 1, 2, 3, 4]
+                # API key: giải mã DPAPI; config đời cũ còn key chữ thường → ghi lại ngay để mã hóa
+                if decrypt_secrets_after_load(cfg):
+                    save_config(cfg)
             else:
                 _backup_broken_config()
         except Exception:
@@ -229,7 +349,8 @@ def _backup_broken_config():
 
 
 def save_config(config_dict):
-    """Lưu cấu hình ra file JSON an toàn"""
+    """Lưu cấu hình ra file JSON an toàn (API key được mã hóa DPAPI trước khi ghi)"""
+    config_dict = encrypt_secrets_for_disk(config_dict)
     try:
         temp_file = CONFIG_FILE + ".tmp"
         with open(temp_file, "w", encoding="utf-8") as f:

@@ -4,12 +4,34 @@ AI Quote Generator (Gemini, OpenAI, Groq, OpenRouter, Offline)
 import json
 import random
 import threading
+import urllib.parse
 import urllib.request
 from app.core.net_utils import create_secure_ssl_context
 from app.messages import AI_PROMPT_TEMPLATE, MOTIVATIONAL_QUOTES
 
 # Alias luôn trỏ tới bản Gemini Flash mới nhất (gemini-1.5-flash đã bị Google ngừng)
 DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
+
+
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def validate_api_base_url(base_url):
+    """
+    Địa chỉ API AI phải là https:// — API key nằm trong header, gửi qua http:// là lộ key trên đường truyền.
+    Ngoại lệ: http:// tới chính máy này (Ollama, LM Studio... chạy local) thì được.
+    :return: base_url đã bỏ "/" cuối. Sai → ValueError.
+    """
+    url = str(base_url or "").strip().rstrip("/")
+    parts = urllib.parse.urlparse(url)
+    host = (parts.hostname or "").lower()
+    if not host:
+        raise ValueError("Địa chỉ API AI không hợp lệ")
+    if parts.scheme == "https":
+        return url
+    if parts.scheme == "http" and host in _LOOPBACK_HOSTS:
+        return url
+    raise ValueError("Địa chỉ API AI phải dùng https:// (http:// chỉ được dùng cho máy chủ chạy ngay trên máy này)")
 
 
 class AIManager:
@@ -117,7 +139,7 @@ class AIManager:
             base_url = cfg_base or "https://api.openai.com/v1"
             model = cfg_model or "gpt-4o-mini"
 
-        url = f"{base_url}/chat/completions"
+        url = f"{validate_api_base_url(base_url)}/chat/completions"
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",

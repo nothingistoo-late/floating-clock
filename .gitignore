@@ -30,6 +30,15 @@ app/assets/sounds/_*
 
 # Local config (contains personal API keys / locations)
 clock_config.json
+# Số liệu "Lương của tôi đi đâu?" khi chạy từ mã nguồn
+usage_stats.json
+usage_stats.json.tmp
+# Sổ giờ đến / về của Hồ sơ công sở
+work_journal.json
+work_journal.json.tmp
+# Khóa bí mật / danh sách key Pro (mặc định nằm ngoài repo — chặn thêm cho chắc)
+private_key.txt
+sales.csv
 *.bak
 scratch/
 

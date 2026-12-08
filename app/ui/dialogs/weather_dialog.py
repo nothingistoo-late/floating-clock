@@ -2,7 +2,6 @@
 Weather Forecast Dialog (Open-Meteo realtime)
 """
 import tkinter as tk
-from tkinter import ttk
 
 from app.constants import CITY_COORDINATES
 from app.ui.widgets import Dropdown, RoundedButton, ThemedDialog, header, label

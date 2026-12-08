@@ -1,12 +1,17 @@
 """
 Context Menu Builder for Top Floating Clock
-Menu chuột phải gọn (~12 dòng), phần chi tiết nằm trong menu con: Chế độ · Tiện ích · Hiển thị · Hệ thống.
+Menu chuột phải gọn, phần chi tiết nằm trong menu con: Chế độ · Tiện ích · Hiển thị · Hệ thống.
+Nhóm "Floating Clock Pro" (các tính năng Pro) đặt riêng giữa menu, tiêu đề đậm màu nhấn cho dễ thấy.
 Màu & font theo giao diện Sáng / Tối, không dùng emoji; mục bật/tắt dùng ô tick của menu.
 """
-from datetime import datetime
+from datetime import date, datetime
 import tkinter as tk
 
+from app.core.app_usage import fmt_duration, fmt_money, money_for, slack_seconds
 from app.core.autostart import is_start_with_windows
+from app.core.packaging import is_msix_packaged
+from app.core.work_profile import BADGES, unlocked_badges
+from app.messages import CAPTURE_TEXTS, GOALS_TEXTS, PRO_TEXTS, PROFILE_TEXTS, STORE_TEXTS, USAGE_TEXTS
 from app.core.salary_calculator import get_payday_countdown_info
 from app.ui import theme
 from app.ui.youtube_overlay import HOVER_DELAY_PRESETS, LOOP_LABELS, OPACITY_PRESETS, SIZE_PRESETS
@@ -77,6 +82,10 @@ class ContextMenuBuilder:
         else:
             w_label = "Thời tiết..."
         menu.add_command(label=w_label, accelerator="W", command=app.open_weather_dialog)
+        menu.add_separator()
+
+        # ---------- Floating Clock Pro: nhóm riêng giữa menu cho dễ thấy ----------
+        ContextMenuBuilder._pro_section(app, menu, target, check)
         menu.add_separator()
 
         # ---------- Chế độ ----------
@@ -172,15 +181,72 @@ class ContextMenuBuilder:
 
         # ---------- Hệ thống ----------
         sys_menu = submenu(menu)
-        check(sys_menu, "Khởi động cùng Windows", is_start_with_windows(), app.toggle_windows_autostart)
+        store_build = is_msix_packaged()
+        if store_build:
+            # Bản Microsoft Store: bật / tắt trong Cài đặt Windows, cập nhật do Store lo
+            sys_menu.add_command(label=STORE_TEXTS["autostart_menu"], command=app.open_startup_settings)
+        else:
+            check(sys_menu, "Khởi động cùng Windows", is_start_with_windows(), app.toggle_windows_autostart)
         check(sys_menu, "Khoá vị trí", app.config.get("locked", False), app.toggle_lock)
         check(sys_menu, "Xuyên chuột", app.config.get("click_through", False), app.toggle_click_through, "F8")
-        sys_menu.add_separator()
-        sys_menu.add_command(label="Kiểm tra bản cập nhật...", command=lambda: app.check_for_updates(interactive=True))
+        if not store_build:
+            sys_menu.add_separator()
+            sys_menu.add_command(label="Kiểm tra bản cập nhật...", command=lambda: app.check_for_updates(interactive=True))
         menu.add_cascade(label="Hệ thống", menu=sys_menu)
 
+        menu.add_command(label="Ủng hộ tác giả...", command=app.open_donate_dialog)
         menu.add_command(label="Thoát", command=app.quit_app)
         return menu
+
+    @staticmethod
+    def _pro_section(app, menu, target, check):
+        """Nhóm "Floating Clock Pro": tiêu đề đậm màu nhấn (bấm → hộp thoại Pro) + 3 tính năng ngay dưới."""
+        accent = theme.palette()["accent"]
+        is_pro = app.license.is_pro
+        menu.add_command(label=PRO_TEXTS["menu_active"] if is_pro else PRO_TEXTS["menu_section"],
+                         font=theme.font(target, 10, "bold"), foreground=accent, activeforeground=accent,
+                         command=app.open_pro_dialog)
+        menu.add_command(label=ContextMenuBuilder._usage_label(app), command=app.open_usage_dialog)
+        menu.add_command(label=ContextMenuBuilder._goals_label(app), command=app.open_goals_dialog)
+        n_badges = len(unlocked_badges(app.config))
+        menu.add_command(label=PROFILE_TEXTS["menu_badges"].format(n=n_badges, total=len(BADGES)) if n_badges
+                         else PROFILE_TEXTS["menu"], command=app.open_profile_dialog)
+        check(menu, CAPTURE_TEXTS["menu"] + ("" if is_pro else "  ·  Pro"),
+              app.capture_privacy_active(), app.toggle_hide_from_capture)
+
+    @staticmethod
+    def _goals_label(app):
+        """Nhãn mục Heo đất: đang có mục tiêu thì hiện luôn % của mục tiêu đầu."""
+        try:
+            goals = app.active_goals()
+            if goals and app.config.get("salary", {}).get("enabled", False):
+                pct = int(app.goal_progress_of(goals[0])["fraction"] * 100)
+                return GOALS_TEXTS["menu_progress"].format(name=goals[0]["name"], pct=pct)
+        except Exception:
+            pass
+        return GOALS_TEXTS["menu"]
+
+    @staticmethod
+    def _usage_label(app):
+        """Nhãn mục "Lương của tôi đi đâu?": đang theo dõi thì nhá trước số tiền / thời gian "lướt" hôm nay.
+
+        Đang bật "Che số tiền lương" thì chỉ hiện thời gian (menu có thể lọt vào lúc share màn hình).
+        """
+        usage = getattr(app, "usage", None)
+        if usage is None or not usage.enabled:
+            return USAGE_TEXTS["menu"]
+        try:
+            today = date.today()
+            slack = slack_seconds(usage.store.summarize(today, today))
+        except Exception:
+            return USAGE_TEXTS["menu"]
+        if slack < 60:
+            return USAGE_TEXTS["menu_counting"]
+        salary = app.config.get("salary", {})
+        rate = (getattr(app, "_cached_salary_info", None) or {}).get("minute_rate")
+        if salary.get("enabled", False) and not salary.get("hidden", False) and rate and rate > 0:
+            return USAGE_TEXTS["menu_slack_money"].format(money=fmt_money(money_for(slack, rate)))
+        return USAGE_TEXTS["menu_slack_time"].format(time=fmt_duration(slack))
 
     @staticmethod
     def _youtube_menu(app, yt, parent, style, keep):
