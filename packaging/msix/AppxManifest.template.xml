@@ -3,6 +3,7 @@
   Manifest gói MSIX cho Microsoft Store — build_msix.ps1 thay các {{...}} rồi đóng gói.
   Identity Name / Publisher / PublisherDisplayName: lấy ở Partner Center
   (Sản phẩm > Product identity) sau khi đặt tên app; để trống thì script dùng giá trị thử nghiệm.
+  DISPLAY_NAME: tên app trên Store — phải trùng tên đã giữ ("Floating Clock" đã có người dùng).
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -18,7 +19,7 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Floating Clock</DisplayName>
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -35,7 +36,7 @@
   <Applications>
     <Application Id="FloatingClock" Executable="FloatingClock.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Floating Clock"
+        DisplayName="{{DISPLAY_NAME}}"
         Description="Đồng hồ nổi trên màn hình: đếm ngược tan làm, đếm tiền lương theo giây, Pomodoro, ngày lễ Âm lịch."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -44,7 +45,7 @@
         <!-- Khởi động cùng Windows: mặc định TẮT, người dùng tự bật trong Cài đặt > Ứng dụng > Khởi động
              (app mở trang này qua menu "Khởi động cùng Windows...") -->
         <desktop:Extension Category="windows.startupTask" Executable="FloatingClock.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="FloatingClockStartup" Enabled="false" DisplayName="Floating Clock" />
+          <desktop:StartupTask TaskId="FloatingClockStartup" Enabled="false" DisplayName="{{DISPLAY_NAME}}" />
         </desktop:Extension>
       </Extensions>
     </Application>

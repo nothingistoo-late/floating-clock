@@ -107,6 +107,7 @@ jobs:
           MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}   # để trống = "Floating Clock - Đồng hồ lương"
 
       - name: 📤 Upload MSIX (tải về rồi nộp lên Partner Center)
         if: vars.MSIX_IDENTITY_NAME != ''

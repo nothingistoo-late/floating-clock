@@ -25,6 +25,8 @@ param(
     [string]$IdentityName = $env:MSIX_IDENTITY_NAME,
     [string]$Publisher = $env:MSIX_PUBLISHER,
     [string]$PublisherDisplayName = $env:MSIX_PUBLISHER_DISPLAY_NAME,
+    # Tên app trên Store — phải TRÙNG tên đã giữ ở Partner Center (Product management > Product identity)
+    [string]$DisplayName = $env:MSIX_DISPLAY_NAME,
     [string]$ExePath = "dist\FloatingClock.exe",
     [string]$OutDir = "dist",
     [switch]$Register
@@ -37,6 +39,8 @@ Set-Location $Root
 if (-not $IdentityName) { $IdentityName = "FloatingClock.Dev" }
 if (-not $Publisher) { $Publisher = "CN=FloatingClockDev" }
 if (-not $PublisherDisplayName) { $PublisherDisplayName = "nothingistoo-late" }
+# File này lưu UTF-8 có BOM để Windows PowerShell 5.1 đọc đúng chữ tiếng Việt — giữ nguyên khi sửa
+if (-not $DisplayName) { $DisplayName = "Floating Clock - Đồng hồ lương" }
 
 # ---- Phiên bản: "v2.7.0" → "2.7.0.0" (Store bắt buộc số cuối = 0) ----
 if (-not $Version) {
@@ -93,6 +97,7 @@ $xml = Get-Content -Raw -Encoding UTF8 "packaging\msix\AppxManifest.template.xml
 $xml = $xml.Replace("{{IDENTITY_NAME}}", (ConvertTo-XmlText $IdentityName))
 $xml = $xml.Replace("{{PUBLISHER}}", (ConvertTo-XmlText $Publisher))
 $xml = $xml.Replace("{{PUBLISHER_DISPLAY_NAME}}", (ConvertTo-XmlText $PublisherDisplayName))
+$xml = $xml.Replace("{{DISPLAY_NAME}}", (ConvertTo-XmlText $DisplayName))
 $xml = $xml.Replace("{{VERSION}}", $MsixVersion)
 if ($xml -match "\{\{[A-Z_]+\}\}") { throw "Manifest con cho chua dien: $($Matches[0])" }
 [System.IO.File]::WriteAllText("$Stage\AppxManifest.xml", $xml, (New-Object System.Text.UTF8Encoding $false))
@@ -101,7 +106,7 @@ if ($xml -match "\{\{[A-Z_]+\}\}") { throw "Manifest con cho chua dien: $($Match
 if ($Register) {
     Get-AppxPackage -Name $IdentityName | Remove-AppxPackage
     Add-AppxPackage -Register "$Stage\AppxManifest.xml"
-    Write-Host "Da cai ban thu nghiem - mo 'Floating Clock' trong Start menu."
+    Write-Host "Da cai ban thu nghiem - mo '$DisplayName' trong Start menu."
     return
 }
 

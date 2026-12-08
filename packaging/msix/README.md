@@ -17,11 +17,14 @@ Dùng chung một file `FloatingClock.exe`. App tự nhận biết khi đang ch�
 ## Các bước nộp lần đầu
 
 1. **Tạo tài khoản**: https://partner.microsoft.com/dashboard → chọn *Individual* (cá nhân), đăng nhập bằng tài khoản Microsoft cá nhân.
-2. **Đặt tên app**: *Apps and games* → *New product* → *MSIX or PWA app* → đặt tên `Floating Clock` (hoặc tên khác nếu đã có người dùng).
+2. **Đặt tên app**: *Apps and games* → *New product* → *MSIX or PWA app* → đặt tên. Tên `Floating Clock` đã có người khác giữ,
+   app dùng tên **`Floating Clock - Đồng hồ lương`** (mặc định trong `build_msix.ps1`).
 3. **Lấy danh tính gói**: trong app vừa tạo → *Product management* → *Product identity*. Chép 3 giá trị:
    - `Package/Identity/Name`            → `MSIX_IDENTITY_NAME`
    - `Package/Identity/Publisher`       → `MSIX_PUBLISHER` (dạng `CN=XXXXXXXX-XXXX-...`)
    - `Package/Properties/PublisherDisplayName` → `MSIX_PUBLISHER_DISPLAY_NAME`
+   - (không bắt buộc) `Package/Properties/DisplayName` → `MSIX_DISPLAY_NAME` — chỉ cần khi đổi sang tên khác tên mặc định.
+     Tên trong gói phải TRÙNG tên đã giữ, nếu không Partner Center báo lỗi lúc tải gói lên.
 4. **Khai báo cho CI**: GitHub repo → *Settings* → *Secrets and variables* → *Actions* → tab **Variables** → thêm 3 biến trên.
    Từ lần đẩy tag `v*` tiếp theo, CI build thêm file `.msix` (mục *Artifacts* của lượt chạy workflow).
 5. **Nộp bài**: *Start your submission* → điền giá (Free), mô tả, ảnh chụp màn hình, độ tuổi → *Packages* → tải file `.msix` lên → *Submit*.
