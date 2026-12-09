@@ -15,13 +15,14 @@ from app.core.app_usage import (
 from app.core.screen_privacy import copy_widget_to_clipboard
 from app.messages import USAGE_TEXTS
 from app.ui import theme
-from app.ui.widgets import RoundedButton, Segmented, ThemedDialog, ToggleSwitch, header, label
+from app.ui.widgets import RoundedButton, Segmented, ThemedDialog, ToggleSwitch, Tooltip, header, label
 
 WRAP = 420
 MAX_ROWS = 8
 BAR_W = 120
 MASK = "▒▒▒▒▒▒▒"
 REFRESH_MS = 5000
+TIP_MAX_ROWS = 15   # tooltip dòng "Khác" liệt kê tối đa bấy nhiêu mục
 
 CAT_COLORS = {CAT_WORK: "accent", CAT_CHAT: "extra", CAT_FUN: "danger", CAT_SHOP: "warn", CAT_NEWS: "warn"}
 
@@ -38,6 +39,7 @@ class UsageReportDialog(ThemedDialog):
         self._card_ready = False
         self._status = None
         self._refresh_job = None
+        self._other_tip = None
         self.show()
         self._schedule_refresh()
 
@@ -137,11 +139,17 @@ class UsageReportDialog(ThemedDialog):
         shown = rows[:MAX_ROWS]
         rest = rows[MAX_ROWS:]
         if rest:
-            shown = shown + [("Khác", "other", sum(r[2] for r in rest))]
+            shown = shown + [(None, "other", sum(r[2] for r in rest))]   # None = dòng gộp "Khác"
+        self._other_tip = None
         top_sec = max(r[2] for r in shown) or 1
         for r, (name, cat, sec) in enumerate(shown):
-            shown_name = name if self.is_pro else MASK
-            label(grid, shown_name, size=10, weight="bold", bg=bg).grid(row=r, column=0, sticky="w", pady=3)
+            if name is None:
+                name_lbl = label(grid, USAGE_TEXTS["other_row"].format(n=len(rest)), size=10, weight="bold",
+                                 bg=bg, cursor="question_arrow")
+                self._other_tip = self._attach_other_tip(name_lbl, rest, rate)
+            else:
+                name_lbl = label(grid, name if self.is_pro else MASK, size=10, weight="bold", bg=bg)
+            name_lbl.grid(row=r, column=0, sticky="w", pady=3)
             bar = tk.Canvas(grid, width=BAR_W, height=10, bg=bg, highlightthickness=0, bd=0)
             bar.grid(row=r, column=1, padx=(8, 10))
             bar.create_rectangle(0, 2, BAR_W, 8, fill=p["border"], outline="")
@@ -172,6 +180,30 @@ class UsageReportDialog(ThemedDialog):
         if not self.is_pro:
             self._render_lock_bar(card)
         self._set_card_ready(True)
+
+    def _attach_other_tip(self, widget, rest, rate):
+        """Rê chuột vào dòng "Khác" → hiện danh sách app / trang web đã gộp vào (bản miễn phí: che tên)."""
+        rows = []
+        for name, _cat, sec in rest[:TIP_MAX_ROWS]:
+            value = fmt_duration(sec)
+            if rate:
+                value += f"   {fmt_money(money_for(sec, rate))}"
+            rows.append((name if self.is_pro else MASK, value))
+        if len(rest) > TIP_MAX_ROWS:
+            rows.append((USAGE_TEXTS["other_tip_more"].format(n=len(rest) - TIP_MAX_ROWS), ""))
+        if not self.is_pro:
+            rows.append((USAGE_TEXTS["other_tip_locked"], ""))
+        return Tooltip(widget, rows, title=USAGE_TEXTS["other_tip_title"].format(n=len(rest)),
+                       on_show=self._protect_popup)
+
+    def _protect_popup(self, win):
+        """Khung nổi cũng tàng hình khi chia sẻ màn hình (nếu đang bật chế độ đó)."""
+        apply = getattr(self.app, "apply_capture_privacy", None)
+        if apply is not None:
+            try:
+                apply(win)
+            except Exception:
+                pass
 
     def _render_locked(self, card, text):
         bg = self.p["surface2"]
@@ -231,8 +263,10 @@ class UsageReportDialog(ThemedDialog):
             try:
                 if not self.winfo_exists():
                     return
-                self._render_card()
-                self.refit()
+                # Đang rê chuột xem tooltip "Khác" → hoãn làm mới để khung không bị chớp mất
+                if not (self._other_tip and self._other_tip.visible):
+                    self._render_card()
+                    self.refit()
             except tk.TclError:
                 return
             self._refresh_job = self.after(REFRESH_MS, _tick)

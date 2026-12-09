@@ -10,6 +10,7 @@ Tk không bo góc / không có công tắc → các widget ở đây tự vẽ t
 - label() / header()  : chữ theo vai trò màu
 - card() / FormGrid   : thẻ nội dung & hàng "nhãn — ô nhập" thẳng cột
 - ScrollFrame         : vùng cuộn dọc, lăn chuột ở đâu trong vùng cũng cuộn
+- Tooltip             : khung chú thích nổi khi rê chuột (danh sách "tên — giá trị")
 - ThemedDialog        : khuôn hộp thoại chung (thanh tiêu đề sáng/tối, bo góc, hiện mờ dần, tự vẽ lại khi đổi theme)
 """
 import math
@@ -748,6 +749,97 @@ class Dropdown(tk.Canvas):
         self.create_text(12, h / 2 - theme.text_dy(self, self._font), text=self._value, anchor="w", font=self._font, fill=p["text"])
         cx, cy, s = w - 16, h / 2, 4  # mũi tên xuống
         self.create_polygon(cx - s, cy - 2, cx + s, cy - 2, cx, cy + 3, fill=p["text2"], outline="")
+
+
+class Tooltip:
+    """
+    Khung chú thích nổi khi rê chuột vào widget (hiện sau `delay` ms, ẩn khi rời chuột / widget bị hủy).
+    rows: danh sách (chữ trái, chữ phải) — chữ phải canh lề phải, mờ hơn; title: dòng in đậm phía trên.
+    on_show(toplevel): gọi sau khi khung hiện (vd để tàng hình khi chia sẻ màn hình).
+    """
+    OFFSET = 14
+
+    def __init__(self, widget, rows, title=None, delay=250, on_show=None):
+        self.widget = widget
+        self.rows = rows
+        self.title = title
+        self.delay = delay
+        self.on_show = on_show
+        self.win = None
+        self._job = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self.hide, add="+")
+        widget.bind("<ButtonPress>", self.hide, add="+")
+        widget.bind("<Destroy>", self.hide, add="+")
+
+    @property
+    def visible(self):
+        return self.win is not None or self._job is not None
+
+    def _schedule(self, _event=None):
+        self._cancel()
+        try:
+            self._job = self.widget.after(self.delay, self.show)
+        except tk.TclError:
+            self._job = None
+
+    def _cancel(self):
+        if self._job is not None:
+            try:
+                self.widget.after_cancel(self._job)
+            except tk.TclError:
+                pass
+            self._job = None
+
+    def show(self):
+        self._job = None
+        if self.win is not None:
+            return
+        try:
+            if not self.widget.winfo_exists():
+                return
+            p = theme.palette()
+            win = tk.Toplevel(self.widget)
+            win.withdraw()
+            win.overrideredirect(True)
+            win.attributes("-topmost", True)
+            win.configure(bg=p["border"])
+            box = tk.Frame(win, bg=p["surface"], padx=12, pady=9)
+            box.pack(padx=1, pady=1)
+            r0 = 0
+            if self.title:
+                label(box, self.title, size=9, weight="bold", color="accent", bg=p["surface"]).grid(
+                    row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+                r0 = 1
+            for i, (left, right) in enumerate(self.rows):
+                label(box, left, size=9, bg=p["surface"]).grid(row=r0 + i, column=0, sticky="w", pady=1)
+                label(box, right, size=9, color="text2", bg=p["surface"]).grid(
+                    row=r0 + i, column=1, sticky="e", padx=(16, 0), pady=1)
+            win.update_idletasks()
+            w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+            sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+            x = self.widget.winfo_pointerx() + self.OFFSET
+            y = self.widget.winfo_pointery() + self.OFFSET
+            if x + w > sw - 8:
+                x = max(8, sw - w - 8)
+            if y + h > sh - 8:   # sát mép dưới → hiện phía trên con trỏ
+                y = max(8, self.widget.winfo_pointery() - h - self.OFFSET)
+            win.geometry(f"+{x}+{y}")
+            win.deiconify()
+            self.win = win
+            if self.on_show is not None:
+                self.on_show(win)
+        except tk.TclError:
+            self.win = None
+
+    def hide(self, _event=None):
+        self._cancel()
+        if self.win is not None:
+            try:
+                self.win.destroy()
+            except tk.TclError:
+                pass
+            self.win = None
 
 
 def label(parent, text="", size=10, weight="normal", color="text", kind="text", bg=None, **kw):

@@ -605,6 +605,11 @@ USAGE_TEXTS = {
     "punch_slack_time": "{period} fen đã lướt {label} hết {time} trong giờ làm (¬‿¬)",
     "punch_clean": "Không lướt gì luôn — nhân viên gương mẫu là đây (๑•̀ㅂ•́)و✧",
     "locked_rows": "Mở Pro để xem tên từng app & trang web",
+    # Dòng gộp các mục ít dùng (ngoài top) — rê chuột vào để xem gồm những app / trang nào
+    "other_row": "Khác ({n} mục) ⓘ",
+    "other_tip_title": "\"Khác\" gồm {n} app / trang web:",
+    "other_tip_more": "… và {n} mục nữa",
+    "other_tip_locked": "Mở Pro để xem tên (¬‿¬)",
     "locked_period": "Xem theo tuần / tháng là tính năng Pro",
     "unlock": "Mở khóa Pro",
     "copy_card": "Chép ảnh để khoe",
