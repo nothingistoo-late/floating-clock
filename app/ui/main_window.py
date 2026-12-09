@@ -65,6 +65,7 @@ from app.ui.dialogs.goals_dialog import GoalsDialog
 from app.ui.dialogs.pro_dialog import ProDialog
 from app.ui.dialogs.profile_dialog import ProfileDialog
 from app.ui.dialogs.usage_report_dialog import UsageReportDialog
+from app.ui.payslip_export import export_payslip
 from app.ui.widgets import text_width
 from tkinter import messagebox
 
@@ -349,6 +350,13 @@ class FloatingClock:
                 pass
         self._salary_stats_dialog = SalaryStatsDialog(self)
         self._bind_dialog_restore(self._salary_stats_dialog)
+
+    def export_payslip(self):
+        """Menu → Xuất phiếu lương kỳ này (HTML in đẹp → trình duyệt → Lưu PDF)."""
+        try:
+            export_payslip(self.config, self.root)
+        finally:
+            self.root.after(50, self.ensure_window_visible)
 
     def open_work_calendar_dialog(self, on_change=None):
         """Lịch đi làm: tick sẵn ngày đi làm, bấm ngày nào để đổi Đi làm ⇄ Nghỉ (tính lương theo đó)."""

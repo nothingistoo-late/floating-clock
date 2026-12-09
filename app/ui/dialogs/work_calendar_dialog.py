@@ -33,6 +33,7 @@ from app.core.work_calendar import (
 )
 from app.core.salary_calculator import estimate_period_net
 from app.ui import theme
+from app.ui.payslip_export import export_payslip
 from app.ui.dialogs.work_day_dialog import WorkDayDialog
 from app.ui.widgets import RoundedButton, aa_circle, rounded_rect
 
@@ -124,6 +125,7 @@ class WorkCalendarDialog(tk.Toplevel):
         self.lbl_estimate.pack(anchor="w")
         RoundedButton(foot, "Xong", command=self.destroy, variant="primary", bg=p["surface"], width=96, height=36).pack(side="right", anchor="s")
         RoundedButton(foot, "Đặt lại kỳ", command=self._reset_period, variant="ghost", bg=p["surface"], height=36).pack(side="right", anchor="s", padx=(0, 6))
+        RoundedButton(foot, "Phiếu lương", command=self._export_payslip, variant="secondary", bg=p["surface"], height=36).pack(side="right", anchor="s", padx=(0, 6))
         # Dòng chi tiết nằm riêng bên dưới, rộng hết khung & tự xuống dòng (không bị 2 nút bóp mất chữ)
         self.lbl_daily = tk.Label(body, text="", font=f(9), bg=p["surface"], fg=p["text3"],
                                   justify="left", anchor="w", wraplength=CONTENT_W)
@@ -358,6 +360,11 @@ class WorkCalendarDialog(tk.Toplevel):
             except Exception:
                 pass
         self._day_dialog = WorkDayDialog(self.app, day, on_save=self._changed)
+
+    def _export_payslip(self):
+        """Xuất phiếu lương của kỳ đang xem → file HTML (mở trình duyệt để In / Lưu PDF)."""
+        export_payslip(self.app.config, self, self.period)
+        self.after(50, self.app.ensure_window_visible)
 
     def _reset_period(self):
         start, end, _ = self.period

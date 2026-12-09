@@ -69,6 +69,7 @@ class ContextMenuBuilder:
         if app.config.get("salary", {}).get("enabled", False):
             menu.add_command(label="Thống kê lương...", command=app.open_salary_stats_dialog)
             menu.add_command(label="Lịch đi làm & ngày nghỉ...", command=app.open_work_calendar_dialog)
+            menu.add_command(label="Xuất phiếu lương kỳ này...", command=app.export_payslip)
 
         menu.add_command(label="Việc quan trọng hôm nay...", accelerator="T", command=app.open_quick_task_dialog)
 
