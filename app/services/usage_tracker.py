@@ -5,13 +5,14 @@ Usage Tracker — "Lương của tôi đi đâu?": cứ ~5 giây xem cửa sổ 
   (rời chuột / phím quá idle_min phút thì thôi — trừ xem video / họp).
 - Gọi tick() từ vòng lặp chính của app (luồng Tk) — mỗi lần chỉ vài lệnh Win32 rất nhẹ.
 - Ghi file usage_stats.json mỗi phút và lúc thoát app.
+- Nhắc "lướt quá đà": lướt liên tục quá slack_alert_min phút → để sẵn 1 lời nhắc, app lấy bằng pop_slack_alert().
 """
 import os
 import time
 
 from app.config import DATA_DIR
 from app.core import win32_activity
-from app.core.app_usage import IDLE_EXEMPT_LABELS, SELF_EXE, UsageStore, classify
+from app.core.app_usage import IDLE_EXEMPT_LABELS, SELF_EXE, SlackStreak, UsageStore, classify
 
 USAGE_FILE = os.path.join(DATA_DIR, "usage_stats.json")
 
@@ -21,6 +22,7 @@ class UsageTracker:
     MAX_GAP_SEC = 15        # lâu hơn mức này giữa 2 lần (máy ngủ, app bị treo) → chỉ tính 1 nhịp
     FLUSH_SEC = 60          # bao lâu ghi file 1 lần
     VIDEO_IDLE_SEC = 30 * 60
+    SLACK_ALERT_MIN_DEFAULT = 15
 
     def __init__(self, config, store=None, probe=None, idle_probe=None, clock=time.monotonic,
                  describe=None, self_activity=None):
@@ -37,6 +39,8 @@ class UsageTracker:
         self._last_sample = None
         self._last_flush = clock()
         self.current = None   # (nhãn, nhóm) lần lấy mẫu gần nhất — để hộp thoại hiện "Đang dùng: ..."
+        self.slack = SlackStreak()
+        self._slack_alert = None   # (nhãn, giây lướt liên tục) chờ app hiện bong bóng nhắc
 
     # ---------------- Cài đặt ----------------
     @property
@@ -50,9 +54,31 @@ class UsageTracker:
     def set_enabled(self, value):
         self.settings["enabled"] = bool(value)
         self._last_sample = None
+        self.slack.reset()
         if not value:
             self.current = None
+            self._slack_alert = None
             self.flush()
+
+    @property
+    def slack_alert_enabled(self):
+        return bool(self.settings.get("slack_alert", True))
+
+    def set_slack_alert(self, value):
+        self.settings["slack_alert"] = bool(value)
+        self.slack.reset()
+        self._slack_alert = None
+
+    def slack_alert_minutes(self):
+        try:
+            return int(max(5, min(120, float(self.settings.get("slack_alert_min", self.SLACK_ALERT_MIN_DEFAULT)))))
+        except (TypeError, ValueError):
+            return self.SLACK_ALERT_MIN_DEFAULT
+
+    def pop_slack_alert(self):
+        """Lấy (nhãn, giây lướt liên tục) nếu vừa vượt mốc nhắc — lấy xong là xóa."""
+        alert, self._slack_alert = self._slack_alert, None
+        return alert
 
     def _idle_limit(self):
         try:
@@ -84,6 +110,7 @@ class UsageTracker:
             self._sample(now, elapsed)
         else:
             self.current = None
+            self.slack.reset()
         if self.store.dirty and mono - self._last_flush >= self.FLUSH_SEC:
             self.flush()
 
@@ -95,15 +122,21 @@ class UsageTracker:
             result = classify(exe, title, self._describe)
         if result is None:          # màn hình khóa...
             self.current = None
+            self.slack.reset()
             return
         label, cat = result
         idle = self._idle_probe()
         limit = self.VIDEO_IDLE_SEC if label in IDLE_EXEMPT_LABELS else self._idle_limit()
         if idle >= limit:
             self.current = None
+            self.slack.reset()
             return
         self.current = result
         self.store.add(now.date(), label, cat, elapsed)
+        if self.slack_alert_enabled:
+            alert = self.slack.feed(label, cat, elapsed, self.slack_alert_minutes() * 60)
+            if alert:
+                self._slack_alert = alert
 
     def flush(self):
         self._last_flush = self._clock()
@@ -112,4 +145,5 @@ class UsageTracker:
 
     def clear_all(self):
         self.store.clear()
+        self.slack.reset()
         self.flush()

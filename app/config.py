@@ -230,6 +230,8 @@ DEFAULT_CONFIG = {
     "usage_tracking": {
         "enabled": False,
         "idle_min": 3,              # rời chuột / phím quá bao nhiêu phút thì thôi đếm (xem video / họp: 30 phút)
+        "slack_alert": True,        # mèo nhắc khi lướt (MXH / mua sắm / đọc báo) liên tục quá lâu
+        "slack_alert_min": 15,      # ... quá bao nhiêu phút (5 – 120), nhắc lại mỗi lần thêm chừng ấy phút
     },
     # Tàng hình khi chia sẻ / chụp màn hình (Pro)
     "hide_from_capture": False,

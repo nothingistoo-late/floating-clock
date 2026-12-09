@@ -4,6 +4,7 @@ Main Floating Clock Window UI and Core Event Loops
 from datetime import datetime, timedelta
 import math
 import os
+import random
 import time
 import tkinter as tk
 from tkinter import colorchooser
@@ -52,8 +53,8 @@ from app.services.youtube_player import parse_youtube_url
 from app.core.salary_calculator import clear_ot_session, is_holiday_date, is_scheduled_workday, reset_ot_session_if_needed
 from app.core.logger import log_exception_throttled
 from app.services.mascot_service import MascotManager
-from app.messages import ALERT_MESSAGES, CAPTURE_TEXTS, GOALS_TEXTS, PROFILE_TEXTS, STORE_TEXTS
-from app.core.app_usage import CAT_FUN, is_paid_moment
+from app.messages import ALERT_MESSAGES, CAPTURE_TEXTS, GOALS_TEXTS, PROFILE_TEXTS, STORE_TEXTS, USAGE_TEXTS
+from app.core.app_usage import CAT_FUN, fmt_duration, fmt_money, is_paid_moment, money_for
 from app.core.license import LicenseManager
 from app.core.savings_goals import GoalProgress, get_goals, goals_settings, save_goals
 from app.core.screen_privacy import set_hidden_from_capture, supports_hide_from_capture
@@ -633,6 +634,9 @@ class FloatingClock:
     def _tick_background_features(self, now):
         try:
             self.usage.tick(now, lambda: self._is_paid_moment(now))
+            alert = self.usage.pop_slack_alert()
+            if alert:
+                self._show_slack_alert(*alert)
         except Exception:
             log_exception_throttled(source="UsageTracker")
         try:
@@ -642,6 +646,18 @@ class FloatingClock:
         if time.monotonic() >= self._next_badge_check:
             self._next_badge_check = time.monotonic() + 600   # 10 phút xét 1 lần
             self.check_badges()
+
+    def _show_slack_alert(self, label, seconds):
+        """Mèo nhắc "lướt quá đà": có lương (và không bật Che số tiền) thì nói luôn số tiền đã "bay"."""
+        sal = self.config.get("salary", {})
+        rate = (self._cached_salary_info or {}).get("minute_rate")
+        money = money_for(seconds, rate) if sal.get("enabled", False) and not sal.get("hidden", False) else None
+        fmt = {"label": label, "time": fmt_duration(seconds)}
+        if money:
+            text = random.choice(USAGE_TEXTS["slack_alert_money"]).format(money=fmt_money(money), **fmt)
+        else:
+            text = random.choice(USAGE_TEXTS["slack_alert_time"]).format(**fmt)
+        self.show_mascot_speech_bubble(text, duration_ms=7000)
 
     def check_badges(self):
         """Xét huy hiệu mới (Hồ sơ công sở) → lưu + bong bóng chúc mừng. Bản miễn phí cũng mở được, chỉ là
@@ -1520,7 +1536,7 @@ class FloatingClock:
                 pass
             self._mascot_bubble = None
 
-    def show_mascot_speech_bubble(self, text):
+    def show_mascot_speech_bubble(self, text, duration_ms=3000):
         self._close_mascot_bubble()
         if getattr(self, "_hidden_for_dialog", False) or getattr(self, "_hidden_for_video", False):
             return  # đồng hồ đang tạm ẩn → không hiện bong bóng lơ lửng
@@ -1566,8 +1582,8 @@ class FloatingClock:
             bubble.after(0, lambda: theme.round_corners(bubble))
             bubble.after(0, lambda: self.apply_capture_privacy(bubble))
 
-            # Tự động đóng bong bóng thoại sau 3.0 giây (hủy bỏ timer cũ nếu người dùng click liên tiếp)
-            self._bubble_timer = self.root.after(3000, self._close_mascot_bubble)
+            # Tự động đóng bong bóng thoại sau duration_ms (mặc định 3 giây; hủy timer cũ nếu click liên tiếp)
+            self._bubble_timer = self.root.after(duration_ms, self._close_mascot_bubble)
         except Exception:
             pass
 

@@ -3,6 +3,7 @@
 - classify(): tên file chạy (.exe) + tiêu đề cửa sổ → (nhãn hiển thị, nhóm)
 - is_paid_moment(): lúc này có đang trong giờ được trả lương không (giờ làm trừ nghỉ trưa, hoặc đang tăng ca)
 - UsageStore: cộng dồn số giây theo NGÀY × NHÃN, lưu file usage_stats.json trong thư mục dữ liệu
+- SlackStreak: đếm thời gian lướt LIÊN TỤC → nhắc "lướt quá đà" khi vượt mốc (15p, 30p...)
 
 Riêng tư: chỉ lưu NHÃN đã phân loại ("Facebook", "Excel"...) và số giây — KHÔNG lưu tiêu đề cửa sổ,
 không lưu nội dung, không gửi đi đâu cả.
@@ -436,6 +437,44 @@ def period_range(kind, today=None):
 def slack_seconds(rows):
     """Tổng số giây "lướt" (mạng xã hội / mua sắm / đọc báo) trong danh sách summarize()."""
     return sum(sec for _label, cat, sec in rows if cat in SLACK_CATS)
+
+
+class SlackStreak:
+    """
+    Đếm thời gian "lướt" (mạng xã hội / mua sắm / đọc báo) LIÊN TỤC để nhắc khi lướt quá đà.
+    - Ghé qua app khác (trả lời Zalo, mở Excel...) dưới GRACE_SEC giây vẫn tính là chưa dứt.
+    - Rời máy / hết giờ làm / khóa màn hình → gọi reset().
+    - feed() trả về (nhãn lướt nhiều nhất trong đợt, số giây lướt liên tục) mỗi khi vượt thêm 1 mốc
+      threshold (15p, 30p, 45p...); còn lại trả về None.
+    """
+    GRACE_SEC = 60
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.seconds = 0.0
+        self.away = 0.0
+        self.labels = {}
+        self.alerted = 0
+
+    def feed(self, label, cat, elapsed, threshold_sec):
+        if cat not in SLACK_CATS:
+            self.away += elapsed
+            if self.away >= self.GRACE_SEC:
+                self.reset()
+            return None
+        self.away = 0.0
+        self.seconds += elapsed
+        self.labels[label] = self.labels.get(label, 0.0) + elapsed
+        if threshold_sec <= 0:
+            return None
+        step = int(self.seconds // threshold_sec)
+        if step > self.alerted:
+            self.alerted = step
+            top = max(self.labels.items(), key=lambda kv: kv[1])[0]
+            return top, self.seconds
+        return None
 
 
 def top_slack(rows):

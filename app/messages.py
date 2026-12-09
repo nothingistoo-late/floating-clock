@@ -621,6 +621,18 @@ USAGE_TEXTS = {
     "clear_confirm": "Xóa toàn bộ số liệu thời gian đã ghi trên máy này?",
     "close": "Đóng",
     "only_work_hours": "Chỉ đếm trong giờ làm ({start} – {end}, trừ nghỉ trưa) và lúc đang tăng ca.",
+    # Nhắc "lướt quá đà" — mèo hiện bong bóng khi lướt MXH / mua sắm / đọc báo liên tục quá lâu
+    "slack_alert_toggle": "Mèo nhắc khi lướt liền {min} phút",
+    "slack_alert_money": [
+        "{time} {label} liền rồi đó fen, {money} lương bay màu (¬‿¬)",
+        "Sếp trả {money} cho {time} {label} vừa rồi đó nha (￣ω￣;)",
+        "{label} {time} rồi... {money} đi tong (╥﹏╥)",
+    ],
+    "slack_alert_time": [
+        "{time} {label} liền rồi đó fen (¬‿¬)",
+        "Lướt {label} {time} rồi, quay lại làm việc thôi (｀・ω・´)",
+        "{label} {time} rồi đó... sếp đi ngang là toang (°ロ°)",
+    ],
 }
 
 # Tàng hình khi chia sẻ / chụp màn hình

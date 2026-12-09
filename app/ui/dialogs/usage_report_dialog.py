@@ -57,6 +57,10 @@ class UsageReportDialog(ThemedDialog):
         self._enabled_var = tk.BooleanVar(master=self, value=self.tracker.enabled)
         ToggleSwitch(top, USAGE_TEXTS["enable"], variable=self._enabled_var, command=self._toggle_enabled).pack(side="left")
         Segmented(top, USAGE_TEXTS["periods"], self.period, command=self._on_period).pack(side="right")
+        self._slack_alert_var = tk.BooleanVar(master=self, value=self.tracker.slack_alert_enabled)
+        ToggleSwitch(body, USAGE_TEXTS["slack_alert_toggle"].format(min=self.tracker.slack_alert_minutes()),
+                     variable=self._slack_alert_var, command=self._toggle_slack_alert, font_size=9,
+                     text_color="text2").pack(anchor="w", pady=(6, 0))
 
         self._status = label(body, "", size=9, color="text3", wraplength=WRAP, justify="left")
         self._status.pack(anchor="w", pady=(8, 0))
@@ -233,6 +237,10 @@ class UsageReportDialog(ThemedDialog):
 
     def _toggle_enabled(self):
         self._set_enabled(self._enabled_var.get())
+
+    def _toggle_slack_alert(self):
+        self.tracker.set_slack_alert(self._slack_alert_var.get())
+        self.app.save_config()
 
     def _set_enabled(self, value):
         self.tracker.set_enabled(value)

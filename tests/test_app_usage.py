@@ -229,5 +229,44 @@ class UsageTrackerTest(unittest.TestCase):
         self.assertTrue(os.path.exists(self.store.path))   # đã tự ghi file sau ~1 phút
 
 
+    def test_slack_alert_after_continuous_scrolling(self):
+        self.cfg["usage_tracking"]["slack_alert_min"] = 5
+        self.run_for(4 * 60, step=5)
+        self.assertIsNone(self.tr.pop_slack_alert())
+        self.window = ("zalo.exe", "Zalo")            # ghé Zalo 30 giây → chưa tính là dứt
+        self.run_for(30, step=5)
+        self.window = ("chrome.exe", "Facebook")
+        self.run_for(70, step=5)
+        alert = self.tr.pop_slack_alert()
+        self.assertEqual(alert[0], "Facebook")
+        self.assertGreaterEqual(alert[1], 5 * 60)
+        self.assertIsNone(self.tr.pop_slack_alert())   # lấy rồi là xóa
+        self.run_for(4 * 60, step=5)
+        self.assertIsNone(self.tr.pop_slack_alert())   # chưa tới mốc 10 phút
+        self.run_for(60, step=5)
+        self.assertIsNotNone(self.tr.pop_slack_alert())
+
+    def test_slack_alert_resets_on_work_idle_or_off(self):
+        self.cfg["usage_tracking"]["slack_alert_min"] = 5
+        self.run_for(4 * 60, step=5)
+        self.window = ("excel.exe", "Book1")            # làm việc hẳn > 1 phút → đếm lại từ đầu
+        self.run_for(90, step=5)
+        self.window = ("chrome.exe", "Facebook")
+        self.run_for(4 * 60, step=5)
+        self.assertIsNone(self.tr.pop_slack_alert())
+        self.run_for(60, paid=False, step=5)          # hết giờ làm → đếm lại
+        self.run_for(4 * 60, step=5)
+        self.assertIsNone(self.tr.pop_slack_alert())
+        self.cfg["usage_tracking"]["slack_alert"] = False
+        self.run_for(10 * 60, step=5)
+        self.assertIsNone(self.tr.pop_slack_alert())
+
+    def test_slack_alert_minutes_clamped(self):
+        self.cfg["usage_tracking"]["slack_alert_min"] = "abc"
+        self.assertEqual(self.tr.slack_alert_minutes(), 15)
+        self.cfg["usage_tracking"]["slack_alert_min"] = 1
+        self.assertEqual(self.tr.slack_alert_minutes(), 5)
+
+
 if __name__ == "__main__":
     unittest.main()
