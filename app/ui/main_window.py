@@ -173,7 +173,8 @@ class FloatingClock:
         self._is_menu_open = False
         self._hydration_dialog = None
 
-        # Thiết lập Icon cho ứng dụng
+        # Thiết lập Icon cho ứng dụng.
+        # default=...: mọi hộp thoại (Toplevel) mở sau cũng dùng icon này, thay vì icon lông vũ mặc định của Tk
         icon_candidates = [
             os.path.join(BUNDLE_DIR, "icon.ico"),
             os.path.join(BUNDLE_DIR, "app", "assets", "icon.ico"),
@@ -182,7 +183,7 @@ class FloatingClock:
         for ipath in icon_candidates:
             if os.path.exists(ipath):
                 try:
-                    self.root.iconbitmap(ipath)
+                    self.root.iconbitmap(default=ipath)
                     break
                 except Exception:
                     pass
