@@ -28,6 +28,13 @@ MOD_WIN = 0x0008
 MOD_NOREPEAT = 0x4000
 VK_F8 = 0x77
 
+# Pomodoro: giai đoạn → (khóa config, số phút mặc định, số phút tối đa); tối thiểu luôn là 1 phút
+POMO_DURATION_LIMITS = {
+    "work": ("pomo_work_min", 25, 120),
+    "break": ("pomo_break_min", 5, 60),
+    "long_break": ("pomo_long_break_min", 15, 60),
+}
+
 # Danh mục tọa độ kinh độ - vĩ độ các thành phố lớn tại Việt Nam
 CITY_COORDINATES = {
     "Hà Nội": (21.0285, 105.8542),

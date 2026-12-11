@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import colorchooser
 
 from app.config import APP_DIR, BUNDLE_DIR, load_config, save_config
-from app.constants import APP_VERSION
+from app.constants import APP_VERSION, POMO_DURATION_LIMITS
 from app.core.autostart import is_start_with_windows, set_start_with_windows
 from app.core.packaging import is_msix_packaged, open_startup_settings
 from app.core.salary_calculator import calculate_salary_info
@@ -126,9 +126,11 @@ class FloatingClock:
         # Pomodoro State
         self.pomo_running = False
         self.pomo_stage = "work"
-        self.pomo_remaining = self.config.get("pomo_work_min", 25) * 60
+        self.pomo_remaining = self.pomo_stage_seconds("work")
         self.pomo_last_tick = time.monotonic()
         self.pomo_cycle_count = 0
+        # Tăng mỗi lần chuyển giai đoạn — dialog hết phiên cũ không được bật chạy giai đoạn người dùng đã tự đổi
+        self._pomo_gen = 0
 
         self.last_water_remind_time = time.time()
         self.last_alarm_checked_min = -1
@@ -1912,9 +1914,29 @@ class FloatingClock:
             return f"{m:02d}:{s:02d}.{cs:02d}"
 
     # ---------------- 🍅 POMODORO LOGIC ----------------
+    def pomo_stage_seconds(self, stage=None):
+        """
+        Thời lượng (giây) của giai đoạn Pomodoro `stage` (mặc định: giai đoạn hiện tại).
+        Đọc phòng thủ: config sửa tay thành chuỗi / số âm / số quá lớn vẫn ra số phút hợp lệ.
+        """
+        key, default, max_min = POMO_DURATION_LIMITS.get(stage or self.pomo_stage, POMO_DURATION_LIMITS["work"])
+        try:
+            minutes = int(float(self.config.get(key, default)))
+        except (TypeError, ValueError):
+            minutes = default
+        return max(1, min(max_min, minutes)) * 60
+
+    def apply_pomodoro_durations(self, old_stage_sec):
+        """
+        Vừa đổi thời lượng ở Control Center: giai đoạn chưa bấm chạy lần nào (còn nguyên thời lượng cũ)
+        nhận ngay thời lượng mới — không bắt người dùng phải bấm "Đặt lại" mới thấy.
+        Phiên đang chạy / đang tạm dừng giữa chừng thì giữ nguyên.
+        """
+        if not self.pomo_running and abs(self.pomo_remaining - old_stage_sec) < 0.001:
+            self.pomo_remaining = self.pomo_stage_seconds()
+
     def toggle_pomodoro(self):
-        # Phiên vừa hết (đang chờ bấm dialog chuyển giai đoạn): không cho chạy tiếp với 0 giây,
-        # nếu không tick kế tiếp sẽ bắn thêm 1 dialog nữa và cộng sai số vòng
+        # Phòng thủ: không cho chạy với 0 giây (tick kế tiếp sẽ bắn thêm 1 dialog và cộng sai số vòng)
         if not self.pomo_running and self.pomo_remaining <= 0:
             return
         self.pomo_running = not self.pomo_running
@@ -1923,12 +1945,7 @@ class FloatingClock:
 
     def reset_pomodoro(self):
         self.pomo_running = False
-        if self.pomo_stage == "work":
-            self.pomo_remaining = self.config.get("pomo_work_min", 25) * 60
-        elif self.pomo_stage == "break":
-            self.pomo_remaining = self.config.get("pomo_break_min", 5) * 60
-        else:
-            self.pomo_remaining = self.config.get("pomo_long_break_min", 15) * 60
+        self.pomo_remaining = self.pomo_stage_seconds()
         self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
 
@@ -1959,52 +1976,59 @@ class FloatingClock:
         else:
             self.btn_pomo_toggle.configure_button(text="Bắt đầu", variant="primary")
 
-    def start_pomodoro_work(self):
-        self.pomo_stage = "work"
-        self.pomo_remaining = self.config.get("pomo_work_min", 25) * 60
-        self.pomo_running = True
+    def _enter_pomo_stage(self, stage, run=True):
+        """Chuyển sang giai đoạn `stage` với đủ thời lượng (run=False: chờ người dùng bấm chạy)."""
+        self.pomo_stage = stage
+        self.pomo_remaining = self.pomo_stage_seconds(stage)
+        self.pomo_running = run
+        self._pomo_gen += 1
         # Bắt buộc mốc tick lại: nếu không, thời gian chờ bấm dialog / lúc tạm dừng bị trừ oan vào phiên mới
         self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
 
+    def start_pomodoro_work(self):
+        self._enter_pomo_stage("work")
+
     def start_pomodoro_break(self, is_long=False):
-        if is_long:
-            self.pomo_stage = "long_break"
-            self.pomo_remaining = self.config.get("pomo_long_break_min", 15) * 60
-        else:
-            self.pomo_stage = "break"
-            self.pomo_remaining = self.config.get("pomo_break_min", 5) * 60
+        self._enter_pomo_stage("long_break" if is_long else "break")
+
+    def _resume_pomodoro_after_alert(self, gen):
+        """
+        Tắt dialog hết phiên → chạy giai đoạn kế tiếp.
+        Bỏ qua nếu trong lúc dialog mở người dùng đã tự chuyển giai đoạn (Bỏ qua, Bắt đầu phiên mới) hoặc đã bấm chạy.
+        """
+        if gen != self._pomo_gen or self.pomo_running:
+            return
         self.pomo_running = True
         self.pomo_last_tick = time.monotonic()
         self._update_pomo_ctrl_ui()
 
     def trigger_pomodoro_stage_complete(self):
-        self.pomo_running = False
         if self.pomo_stage == "work":
             self.pomo_cycle_count += 1
-            sound_mgr.play_pomo_break()
             if self.pomo_cycle_count % self._pomo_cycles() == 0:
                 msg = ALERT_MESSAGES["pomo_long_break_body"].format(cycle=self.pomo_cycle_count)
-                is_long = True
+                next_stage = "long_break"
             else:
                 msg = ALERT_MESSAGES["pomo_short_break_body"]
-                is_long = False
-
-            AlertNotificationDialog(
-                self.root,
-                ALERT_MESSAGES["pomo_work_complete_title"],
-                msg,
-                on_dismiss=self._dialog_closed_then(lambda: self.start_pomodoro_break(is_long))
-            )
+                next_stage = "break"
+            title = ALERT_MESSAGES["pomo_work_complete_title"]
         else:
-            sound_mgr.play_pomo_break()
             msg = ALERT_MESSAGES["pomo_break_complete_body"]
-            AlertNotificationDialog(
-                self.root,
-                ALERT_MESSAGES["pomo_break_complete_title"],
-                msg,
-                on_dismiss=self._dialog_closed_then(lambda: self.start_pomodoro_work())
-            )
+            next_stage = "work"
+            title = ALERT_MESSAGES["pomo_break_complete_title"]
+
+        # Chuyển giai đoạn NGAY (chưa chạy) thay vì đợi tắt dialog: bấm "Bỏ qua" / "Đặt lại" lúc dialog
+        # còn mở sẽ tác động lên giai đoạn mới — không cộng số vòng 2 lần, không chạy lại giai đoạn từ đầu
+        self._enter_pomo_stage(next_stage, run=False)
+        gen = self._pomo_gen
+        sound_mgr.play_pomo_break()
+        AlertNotificationDialog(
+            self.root,
+            title,
+            msg,
+            on_dismiss=self._dialog_closed_then(lambda: self._resume_pomodoro_after_alert(gen))
+        )
 
     # ---------------- ⏰ ALARMS CHECKER ----------------
     # Máy sleep / treo lâu: chỉ bù các báo thức lỡ trong tối đa ngần này phút (tránh réo dồn báo thức cũ)

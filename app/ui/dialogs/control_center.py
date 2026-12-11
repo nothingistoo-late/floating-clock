@@ -11,7 +11,7 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import colorchooser, messagebox, ttk  # noqa: F401 (colorchooser giữ tương thích import cũ)
 
-from app.constants import APP_VERSION, CITY_COORDINATES
+from app.constants import APP_VERSION, CITY_COORDINATES, POMO_DURATION_LIMITS
 from app.core.autostart import is_start_with_windows, set_start_with_windows
 from app.core.packaging import is_msix_packaged
 from app.core.holidays import next_occurrence
@@ -951,9 +951,11 @@ class ControlCenterDialog(ThemedDialog):
     def _page_pomodoro(self, page):
         c = self._card(page, "Thời lượng (phút)")
         form = FormGrid(c)
-        self.spin_pomo_work = form.row("Tập trung", spinbox(form, 1, 120, width=5, value=self.app.config.get("pomo_work_min", 25)))
-        self.spin_pomo_break = form.row("Nghỉ ngắn", spinbox(form, 1, 60, width=5, value=self.app.config.get("pomo_break_min", 5)))
-        self.spin_pomo_long = form.row("Nghỉ dài", spinbox(form, 1, 60, width=5, value=self.app.config.get("pomo_long_break_min", 15)))
+        self.pomo_spins = {}
+        for stage, title in (("work", "Tập trung"), ("break", "Nghỉ ngắn"), ("long_break", "Nghỉ dài")):
+            max_min = POMO_DURATION_LIMITS[stage][2]
+            value = self.app.pomo_stage_seconds(stage) // 60
+            self.pomo_spins[stage] = form.row(title, spinbox(form, 1, max_min, width=5, value=value))
         form.pack(fill="x")
         row = self._row(c, (14, 0))
         self._btn(row, "Bắt đầu phiên mới", self._start_pomodoro, "primary").pack(side="left")
@@ -961,9 +963,15 @@ class ControlCenterDialog(ThemedDialog):
 
     def _apply_pomodoro_settings(self, notify=False):
         try:
-            self.app.config["pomo_work_min"] = int(self.spin_pomo_work.get())
-            self.app.config["pomo_break_min"] = int(self.spin_pomo_break.get())
-            self.app.config["pomo_long_break_min"] = int(self.spin_pomo_long.get())
+            # Ô số chỉ giới hạn khi bấm mũi tên — gõ tay 0 / số âm / 999 thì kẹp lại (0 phút = hết phiên ngay lập tức)
+            minutes = {}
+            for stage, spin in self.pomo_spins.items():
+                key, _default, max_min = POMO_DURATION_LIMITS[stage]
+                minutes[key] = max(1, min(max_min, int(spin.get().strip())))
+                spin.set_value(minutes[key])
+            old_stage_sec = self.app.pomo_stage_seconds()
+            self.app.config.update(minutes)
+            self.app.apply_pomodoro_durations(old_stage_sec)
             self.app.save_config()
             if notify:
                 messagebox.showinfo("Đã lưu", "Đã lưu thời lượng Pomodoro.", parent=self)
