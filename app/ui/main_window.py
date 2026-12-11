@@ -20,8 +20,10 @@ from app.core.win32_utils import (
     ShowClockRequest,
     is_popup_menu_open,
     force_topmost,
+    get_monitor_work_area,
     get_virtual_screen_rect,
     hide_from_taskbar,
+    is_any_mouse_button_down,
     is_click_through_active,
     is_window_visible_win32,
     raise_topmost_noactivate,
@@ -53,7 +55,10 @@ from app.services.youtube_player import parse_youtube_url
 from app.core.salary_calculator import clear_ot_session, is_holiday_date, is_scheduled_workday, reset_ot_session_if_needed
 from app.core.logger import log_exception_throttled
 from app.services.mascot_service import MascotManager
-from app.messages import ALERT_MESSAGES, CAPTURE_TEXTS, GOALS_TEXTS, PROFILE_TEXTS, STORE_TEXTS, USAGE_TEXTS
+from app.services.tip_service import TipService
+from app.messages import (
+    ALERT_MESSAGES, CAPTURE_TEXTS, GOALS_TEXTS, PROFILE_TEXTS, STORE_TEXTS, TIP_PREFIX, TIPS, USAGE_TEXTS,
+)
 from app.core.app_usage import CAT_FUN, fmt_duration, fmt_money, is_paid_moment, money_for
 from app.core.license import LicenseManager
 from app.core.savings_goals import GoalProgress, get_goals, goals_settings, save_goals
@@ -90,6 +95,8 @@ class FloatingClock:
         self.focus_sound_mgr = FocusSoundManager(self.config)
         self.ai_mgr = AIManager(self.config)
         self.mascot_mgr = MascotManager(self.root, self.config)
+        # Mèo nhắc mẹo sử dụng đúng lúc, mỗi mẹo một lần
+        self.tips = TipService(self.config)
         self.update_mgr = UpdateManager(self.config)
         # Cập nhật yt-dlp (trình lấy video YouTube) cùng lúc với kiểm tra cập nhật app
         self.ytdlp_updater = YtDlpUpdater()
@@ -1546,10 +1553,15 @@ class FloatingClock:
                 pass
             self._mascot_bubble = None
 
-    def show_mascot_speech_bubble(self, text, duration_ms=3000):
+    def show_mascot_speech_bubble(self, text, duration_ms=3000, wraplength=0):
+        """
+        Bong bóng thoại phía trên mèo (mèo đang ẩn → bám theo đồng hồ). Bấm vào bong bóng để tắt sớm.
+        :param wraplength: > 0 → tự xuống dòng khi rộng quá ngần này px (câu dài như mẹo sử dụng)
+        :return: True nếu bong bóng đã hiện
+        """
         self._close_mascot_bubble()
         if getattr(self, "_hidden_for_dialog", False) or getattr(self, "_hidden_for_video", False):
-            return  # đồng hồ đang tạm ẩn → không hiện bong bóng lơ lửng
+            return False  # đồng hồ đang tạm ẩn → không hiện bong bóng lơ lửng
         try:
             bubble = tk.Toplevel(self.root)
             bubble.withdraw()
@@ -1567,9 +1579,13 @@ class FloatingClock:
                 text=text,
                 font=theme.font(bubble, 10, "bold"),
                 bg=pal["surface"],
-                fg=pal["text"]
+                fg=pal["text"],
+                wraplength=wraplength,
+                justify="left",
             )
             lbl.pack()
+            for w in (bubble, frame, lbl):
+                w.bind("<Button-1>", lambda e: self._close_mascot_bubble())
 
             bubble.update_idletasks()
             bw = bubble.winfo_reqwidth()
@@ -1579,10 +1595,12 @@ class FloatingClock:
             anchor = self.mascot_label if self.mascot_label.winfo_ismapped() else self.root
             mx = anchor.winfo_rootx()
             my = anchor.winfo_rooty()
+            # Giữ bong bóng trong màn hình đang chứa đồng hồ (câu dài dễ tràn mép phải)
+            left, top, right, _bottom = get_monitor_work_area(mx, my)
 
-            bx = max(10, mx - (bw // 3))
+            bx = max(left + 10, min(mx - (bw // 3), right - bw - 10))
             by = my - bh - 6
-            if by < 10:  # Nếu sát mép trên màn hình thì hiện phía dưới
+            if by < top + 10:  # Nếu sát mép trên màn hình thì hiện phía dưới
                 by = my + anchor.winfo_height() + 6
 
             bubble.geometry(f"{bw}x{bh}+{bx}+{by}")
@@ -1594,8 +1612,63 @@ class FloatingClock:
 
             # Tự động đóng bong bóng thoại sau duration_ms (mặc định 3 giây; hủy timer cũ nếu click liên tiếp)
             self._bubble_timer = self.root.after(duration_ms, self._close_mascot_bubble)
+            return True
         except Exception:
-            pass
+            return False
+
+    # ---------------- 💡 MẸO CỦA MÈO ----------------
+    TIP_BUBBLE_MS = 10000
+    TIP_WRAP_PX = 300
+
+    def _tip_state(self):
+        """Ảnh chụp trạng thái đồng hồ cho TipService chọn mẹo (xem app/services/tip_service.py)."""
+        mini = bool(self.config.get("mini_mode", False))
+        yt = getattr(self, "youtube", None)
+        return {
+            "mode": self.current_mode,
+            "mini_mode": mini,
+            "click_through": bool(self.config.get("click_through", False)),
+            "auto_hide": bool(self.config.get("auto_hide", False)),
+            # Dòng tiền lương / mèo / câu động viên bị ẩn ở chế độ thu nhỏ → đừng nhắc mẹo về chúng lúc đó
+            "salary_on": bool(self.config.get("salary", {}).get("enabled", False)) and not mini,
+            "ot_button": bool(hasattr(self, "ot_btn") and self.ot_btn.winfo_ismapped()),
+            "youtube": bool(yt is not None and yt.is_active()),
+            "focus_sound": bool(getattr(self.focus_sound_mgr, "is_playing", False)),
+            "has_alarm": any(isinstance(a, dict) and a.get("enabled") for a in self.config.get("alarms", [])),
+            "mascot": bool(self.config.get("show_mascot", True)) and not mini,
+            "quote": bool(self.config.get("show_quote", True)) and not mini,
+        }
+
+    def _can_show_tip(self):
+        """Chỉ nhắc mẹo lúc yên ổn: không chuông kêu, không menu / video, không đang kéo đồng hồ, không bong bóng khác."""
+        if sound_mgr.is_ringing() or getattr(self, "_is_menu_open", False):
+            return False
+        if getattr(self, "_hidden_for_dialog", False) or getattr(self, "_hidden_for_video", False):
+            return False
+        if getattr(self, "_mascot_bubble", None) is not None:
+            return False
+        yt = getattr(self, "youtube", None)
+        if yt is not None and getattr(yt, "shown", False):
+            return False
+        if is_any_mouse_button_down():
+            return False
+        return self.root.state() != "withdrawn"
+
+    def _tick_tips(self):
+        try:
+            if not self.tips.enabled or not self._can_show_tip():
+                return
+            tip_id = self.tips.next_tip(self._tip_state())
+            if tip_id and self.show_mascot_speech_bubble(TIP_PREFIX + TIPS[tip_id], duration_ms=self.TIP_BUBBLE_MS,
+                                                         wraplength=self.TIP_WRAP_PX):
+                self.tips.mark_seen(tip_id)
+                self.save_config()
+        except Exception:
+            log_exception_throttled(source="Tips")
+
+    def open_help(self):
+        """Mở Bảng điều khiển ở trang Hướng dẫn (phím tắt, thao tác chuột, câu hỏi hay gặp)."""
+        self.open_control_center(initial_tab="help")
 
     def on_mascot_click(self, event=None):
         now_ts = time.time()
@@ -2587,6 +2660,11 @@ class FloatingClock:
 
             # Chạy nền: đếm giờ dùng app, sổ giờ đến / về, huy hiệu
             self._tick_background_features(now)
+
+            # Mẹo của mèo: xét mỗi giây 1 lần
+            if cur_sec != getattr(self, "_last_tip_check_sec", 0):
+                self._last_tip_check_sec = cur_sec
+                self._tick_tips()
 
             # Cập nhật trạng thái thú cưng Pixel Cat
             self.update_mascot_sprite()

@@ -11,7 +11,7 @@ from app.core.app_usage import fmt_duration, fmt_money, money_for, slack_seconds
 from app.core.autostart import is_start_with_windows
 from app.core.packaging import is_msix_packaged
 from app.core.work_profile import BADGES, unlocked_badges
-from app.messages import CAPTURE_TEXTS, GOALS_TEXTS, PRO_TEXTS, PROFILE_TEXTS, STORE_TEXTS, USAGE_TEXTS
+from app.messages import CAPTURE_TEXTS, GOALS_TEXTS, HELP_TEXTS, PRO_TEXTS, PROFILE_TEXTS, STORE_TEXTS, USAGE_TEXTS
 from app.core.salary_calculator import get_payday_countdown_info
 from app.ui import theme
 from app.ui.youtube_overlay import HOVER_DELAY_PRESETS, LOOP_LABELS, OPACITY_PRESETS, SIZE_PRESETS
@@ -195,6 +195,7 @@ class ContextMenuBuilder:
             sys_menu.add_command(label="Kiểm tra bản cập nhật...", command=lambda: app.check_for_updates(interactive=True))
         menu.add_cascade(label="Hệ thống", menu=sys_menu)
 
+        menu.add_command(label=HELP_TEXTS["menu"], command=app.open_help)
         menu.add_command(label="Ủng hộ tác giả...", command=app.open_donate_dialog)
         menu.add_command(label="Thoát", command=app.quit_app)
         return menu

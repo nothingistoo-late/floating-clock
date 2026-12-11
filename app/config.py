@@ -138,6 +138,8 @@ DEFAULT_CONFIG = {
     "pomo_break_min": 5,
     "pomo_long_break_min": 15,
     "pomo_cycles": 4,
+    # Mẹo của mèo (app/services/tip_service.py): bật / tắt + các mẹo đã nhắc
+    "tips": {"enabled": True, "seen": []},
     # Realtime Salary Ticker (Bộ đếm tiền lương theo giây: Ngày & Tháng)
     "salary": {
         "enabled": False,

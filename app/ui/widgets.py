@@ -10,7 +10,8 @@ Tk không bo góc / không có công tắc → các widget ở đây tự vẽ t
 - label() / header()  : chữ theo vai trò màu
 - card() / FormGrid   : thẻ nội dung & hàng "nhãn — ô nhập" thẳng cột
 - ScrollFrame         : vùng cuộn dọc, lăn chuột ở đâu trong vùng cũng cuộn
-- Tooltip             : khung chú thích nổi khi rê chuột (danh sách "tên — giá trị")
+- Tooltip             : khung chú thích nổi khi rê chuột (danh sách "tên — giá trị" hoặc một đoạn chữ)
+- InfoIcon            : biểu tượng (i) nhỏ cạnh ô cài đặt, rê chuột vào hiện giải thích
 - ThemedDialog        : khuôn hộp thoại chung (thanh tiêu đề sáng/tối, bo góc, hiện mờ dần, tự vẽ lại khi đổi theme)
 """
 import math
@@ -754,17 +755,20 @@ class Dropdown(tk.Canvas):
 class Tooltip:
     """
     Khung chú thích nổi khi rê chuột vào widget (hiện sau `delay` ms, ẩn khi rời chuột / widget bị hủy).
-    rows: danh sách (chữ trái, chữ phải) — chữ phải canh lề phải, mờ hơn; title: dòng in đậm phía trên.
+    rows: danh sách (chữ trái, chữ phải) — chữ phải canh lề phải, mờ hơn;
+          hoặc một chuỗi → hiện thành đoạn văn, tự ngắt dòng theo `wrap` px.
+    title: dòng in đậm phía trên.
     on_show(toplevel): gọi sau khi khung hiện (vd để tàng hình khi chia sẻ màn hình).
     """
     OFFSET = 14
 
-    def __init__(self, widget, rows, title=None, delay=250, on_show=None):
+    def __init__(self, widget, rows, title=None, delay=250, on_show=None, wrap=320):
         self.widget = widget
         self.rows = rows
         self.title = title
         self.delay = delay
         self.on_show = on_show
+        self.wrap = wrap
         self.win = None
         self._job = None
         widget.bind("<Enter>", self._schedule, add="+")
@@ -811,10 +815,14 @@ class Tooltip:
                 label(box, self.title, size=9, weight="bold", color="accent", bg=p["surface"]).grid(
                     row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
                 r0 = 1
-            for i, (left, right) in enumerate(self.rows):
-                label(box, left, size=9, bg=p["surface"]).grid(row=r0 + i, column=0, sticky="w", pady=1)
-                label(box, right, size=9, color="text2", bg=p["surface"]).grid(
-                    row=r0 + i, column=1, sticky="e", padx=(16, 0), pady=1)
+            if isinstance(self.rows, str):
+                label(box, self.rows, size=9, bg=p["surface"], wraplength=self.wrap, justify="left").grid(
+                    row=r0, column=0, columnspan=2, sticky="w")
+            else:
+                for i, (left, right) in enumerate(self.rows):
+                    label(box, left, size=9, bg=p["surface"]).grid(row=r0 + i, column=0, sticky="w", pady=1)
+                    label(box, right, size=9, color="text2", bg=p["surface"]).grid(
+                        row=r0 + i, column=1, sticky="e", padx=(16, 0), pady=1)
             win.update_idletasks()
             w, h = win.winfo_reqwidth(), win.winfo_reqheight()
             sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
@@ -840,6 +848,34 @@ class Tooltip:
             except tk.TclError:
                 pass
             self.win = None
+
+
+class InfoIcon(tk.Canvas):
+    """Biểu tượng (i) tròn nhỏ đặt cạnh ô cài đặt khó hiểu — rê chuột vào hiện đoạn giải thích."""
+    SIZE = 16
+
+    def __init__(self, parent, text, bg=None):
+        self._bg = bg or _bg_of(parent)
+        super().__init__(parent, width=self.SIZE, height=self.SIZE, bg=self._bg, highlightthickness=0, bd=0,
+                         cursor="question_arrow")
+        self._hover = False
+        self._font = theme.font(parent, 8, "bold")
+        self.tooltip = Tooltip(self, text, delay=120)
+        self.bind("<Enter>", lambda e: self._set_hover(True), add="+")
+        self.bind("<Leave>", lambda e: self._set_hover(False), add="+")
+        self._draw()
+
+    def _set_hover(self, hover):
+        self._hover = hover
+        self._draw()
+
+    def _draw(self):
+        p = theme.palette()
+        self.delete("all")
+        c = self.SIZE // 2
+        fill = theme.blend(p["accent"], self._bg, 0.30 if self._hover else 0.15)
+        aa_circle(self, c, c, c - 1, fill=fill, under=self._bg)
+        self.create_text(c, c, text="i", fill=p["accent"], font=self._font)
 
 
 def label(parent, text="", size=10, weight="normal", color="text", kind="text", bg=None, **kw):
@@ -868,7 +904,10 @@ def card(parent, padx=20, pady=16, bg_role="surface"):
 
 
 class FormGrid(tk.Frame):
-    """Lưới 'nhãn — ô nhập' thẳng cột. row(label, widget, hint) — widget tạo sẵn với cha là self."""
+    """
+    Lưới 'nhãn — ô nhập' thẳng cột. row(label, widget, hint, info) — widget tạo sẵn với cha là self.
+    info: đoạn giải thích → thêm biểu tượng (i) ngay sau nhãn, rê chuột vào để đọc.
+    """
 
     def __init__(self, parent, label_width=200, bg=None):
         super().__init__(parent, bg=bg or _bg_of(parent))
@@ -876,8 +915,14 @@ class FormGrid(tk.Frame):
         self.grid_columnconfigure(0, minsize=label_width)
         self.grid_columnconfigure(1, weight=1)
 
-    def row(self, text, widget=None, hint=None, ipady=4):
-        label(self, text, size=10, color="text2").grid(row=self._r, column=0, sticky="w", pady=6)
+    def row(self, text, widget=None, hint=None, ipady=4, info=None):
+        if info:
+            cell = tk.Frame(self, bg=_bg_of(self))
+            label(cell, text, size=10, color="text2").pack(side="left")
+            InfoIcon(cell, info).pack(side="left", padx=(6, 0))
+            cell.grid(row=self._r, column=0, sticky="w", pady=6)
+        else:
+            label(self, text, size=10, color="text2").grid(row=self._r, column=0, sticky="w", pady=6)
         if widget is not None:
             widget.grid(row=self._r, column=1, sticky="w", pady=6, ipady=ipady if isinstance(widget, (tk.Entry, tk.Spinbox)) else 0)
         if hint:

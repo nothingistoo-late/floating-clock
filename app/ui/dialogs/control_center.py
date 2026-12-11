@@ -27,13 +27,15 @@ from app.core.tax_calculator import (
 )
 from app.core.text_utils import parse_number, strip_emoji
 from app.core.work_calendar import describe_weekdays, fmt_minutes, get_salary_period, get_work_weekdays, summarize_days
-from app.messages import HOLIDAYS_DATA, STORE_TEXTS
+from app.messages import HELP_TEXTS, HOLIDAYS_DATA, STORE_TEXTS
 from app.services.sound_service import sound_mgr
 from app.ui import theme
 from app.ui.widgets import (
-    Dropdown, FormGrid, NavItem, RoundedButton, ScrollFrame, Segmented, Slider, ThemedDialog, ToggleSwitch,
+    Dropdown, FormGrid, InfoIcon, NavItem, RoundedButton, ScrollFrame, Segmented, Slider, ThemedDialog, ToggleSwitch,
     entry, format_thousands, label, money_entry, parse_thousands, spinbox,
 )
+
+INFO = HELP_TEXTS["info"]
 
 # Thứ tự trang cũ (tab index) — giữ để open_control_center(initial_tab=1) vẫn mở đúng trang Tiền lương
 OLD_TAB_KEYS = ["target", "salary", "weather", "sound", "holidays", "timer", "alarm", "stopwatch", "pomodoro", "display"]
@@ -43,6 +45,7 @@ NAV = [
     ("Hẹn giờ", [("timer", "Đếm ngược"), ("alarm", "Báo thức"), ("stopwatch", "Bấm giờ"), ("pomodoro", "Pomodoro")]),
     ("Tiện ích", [("weather", "Thời tiết"), ("sound", "Âm thanh tập trung")]),
     ("Giao diện", [("display", "Giao diện & AI")]),
+    ("Trợ giúp", [("help", HELP_TEXTS["page_title"])]),
 ]
 
 PAGE_INFO = {
@@ -56,9 +59,10 @@ PAGE_INFO = {
     "weather": ("Thời tiết", "Nhiệt độ và tình trạng thời tiết thời gian thực từ Open-Meteo."),
     "sound": ("Âm thanh tập trung", "Âm thanh tự nhiên phát lặp nhẹ nhàng giúp tập trung khi làm việc."),
     "display": ("Giao diện & AI", "Chế độ sáng tối, các thành phần trên đồng hồ và câu động viên bằng AI."),
+    "help": (HELP_TEXTS["page_title"], HELP_TEXTS["page_sub"]),
 }
 
-WIN_W, WIN_H = 900, 640
+WIN_W, WIN_H = 900, 720
 
 # Giới hạn ô nhập lương: chặn số vô lý (gõ nhầm cả trăm chữ số → float vô cực, làm hỏng mọi phép tính)
 MAX_MONEY = 1_000_000_000_000      # 1.000 tỷ đ
@@ -104,10 +108,14 @@ class ControlCenterDialog(ThemedDialog):
         self.nav_items = {}
         body.configure(bg=p["bg"])
 
-        # --- Thanh điều hướng ---
-        side = tk.Frame(body, bg=p["bg"], padx=12, pady=18, width=224)
-        side.pack(side="left", fill="y")
-        side.pack_propagate(False)
+        # --- Thanh điều hướng (tự cuộn khi màn hình thấp không đủ chỗ cho mọi mục) ---
+        side_box = tk.Frame(body, bg=p["bg"], width=224)
+        side_box.pack(side="left", fill="y")
+        side_box.pack_propagate(False)
+        nav_scroll = ScrollFrame(side_box, bg=p["bg"])
+        nav_scroll.pack(fill="both", expand=True)
+        side = nav_scroll.inner
+        side.configure(padx=12, pady=12)  # Frame chỉ nhận 1 số cho pady
         label(side, "Floating Clock", size=14, weight="bold", kind="display", bg=p["bg"]).pack(anchor="w", padx=8)
         label(side, f"Phiên bản {APP_VERSION}", size=9, color="text3", bg=p["bg"]).pack(anchor="w", padx=8, pady=(0, 10))
         for group, items in NAV:
@@ -116,6 +124,7 @@ class ControlCenterDialog(ThemedDialog):
                 item = NavItem(side, name, command=lambda k=key: self.select_page(k), bg=p["bg"])
                 item.pack(anchor="w", pady=1)
                 self.nav_items[key] = item
+        nav_scroll.bind_wheel()
 
         tk.Frame(body, bg=p["border"], width=1).pack(side="left", fill="y")
 
@@ -165,6 +174,27 @@ class ControlCenterDialog(ThemedDialog):
 
     def _btn(self, parent, text, command, variant="secondary", **kw):
         return RoundedButton(parent, text, command=command, variant=variant, bg=self.p["surface"], height=kw.pop("height", 36), **kw)
+
+    def _info(self, parent, key):
+        """Biểu tượng (i) giải thích (chữ ở HELP_TEXTS["info"][key]) — người gọi tự pack / grid."""
+        return InfoIcon(parent, INFO[key], bg=self.p["surface"])
+
+    def _toggle_grid(self, parent, toggles):
+        """
+        Lưới 2 cột công tắc. toggles: (chữ, giá trị, hàm xử lý, khóa giải thích hoặc None).
+        Biến của mỗi công tắc lưu ở self._toggle_vars[tên hàm xử lý].
+        """
+        grid = tk.Frame(parent, bg=self.p["surface"])
+        grid.pack(fill="x")
+        for i, (text, val, cmd, info) in enumerate(toggles):
+            var = tk.BooleanVar(value=val)
+            self._toggle_vars[cmd.__name__] = var
+            cell = tk.Frame(grid, bg=self.p["surface"])
+            cell.grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 28), pady=4)
+            ToggleSwitch(cell, text, var, command=cmd).pack(side="left")
+            if info:
+                self._info(cell, info).pack(side="left", padx=(6, 0))
+        return grid
 
     @staticmethod
     def _int(value, default=0):
@@ -282,6 +312,7 @@ class ControlCenterDialog(ThemedDialog):
         ToggleSwitch(row, "Lương hôm nay", self.var_sal_show_daily).pack(side="left", padx=(0, 20))
         ToggleSwitch(row, "Lương cả tháng / kỳ", self.var_sal_show_monthly).pack(side="left", padx=(0, 20))
         ToggleSwitch(row, "Che số tiền", self.var_sal_hidden).pack(side="left")
+        self._info(row, "salary_hidden").pack(side="left", padx=(6, 0))
 
         c = self._card(page, "Lương & kỳ tính")
         form = FormGrid(c)
@@ -292,10 +323,11 @@ class ControlCenterDialog(ThemedDialog):
         self._btn(cal, "Lịch & ngày nghỉ...", lambda: self.app.open_work_calendar_dialog(on_change=self._on_work_calendar_changed),
                   height=32, font_size=9).pack(side="left", padx=(12, 0))
         form.row("Lịch đi làm", cal)
-        self.ent_sal_hours = form.row("Số giờ làm mỗi ngày", entry(form, width=6, justify="center", numeric=True))
+        self.ent_sal_hours = form.row("Số giờ làm mỗi ngày", entry(form, width=6, justify="center", numeric=True),
+                                      info=INFO["salary_hours"])
         self.ent_sal_hours.insert(0, str(sal.get("work_hours", 8.0)))
         form.row("Kỳ tính lương", Segmented(form, [("calendar_month", "Tháng dương"), ("payday_cycle", "Theo kỳ nhận lương")],
-                                                  self.var_sal_cycle, bg=self.p["surface"]))
+                                                  self.var_sal_cycle, bg=self.p["surface"]), info=INFO["salary_cycle"])
         self.spin_sal_payday = form.row("Ngày nhận lương", spinbox(form, 1, 31, width=4, value=self.app.config.get("payday_day", 5)))
         form.pack(fill="x")
         label(c, "Giờ nghỉ trưa chỉnh ở trang Giờ làm & tan làm.", size=9, color="text3", bg=self.p["surface"]).pack(anchor="w", pady=(6, 0))
@@ -318,8 +350,9 @@ class ControlCenterDialog(ThemedDialog):
         ToggleSwitch(c, "Trừ BHXH người lao động khi tính lương Net", self.var_deduct_bhxh).pack(anchor="w")
         form = FormGrid(c)
         base = float(sal.get("bhxh_base") or 0) or float(sal.get("monthly", 15000000))
-        self.ent_bhxh_base = form.row("Mức lương đóng BHXH", money_entry(form, width=16, value=base))
-        self.ent_bhxh_rate = form.row("Tỷ lệ người lao động đóng (%)", entry(form, width=6, justify="center", numeric=True))
+        self.ent_bhxh_base = form.row("Mức lương đóng BHXH", money_entry(form, width=16, value=base), info=INFO["bhxh_base"])
+        self.ent_bhxh_rate = form.row("Tỷ lệ người lao động đóng (%)", entry(form, width=6, justify="center", numeric=True),
+                                      info=INFO["bhxh_rate"])
         self.ent_bhxh_rate.insert(0, str(sal.get("bhxh_rate_pct", 10.5)))
         self.var_bhxh_round = tk.BooleanVar(value=bool(sal.get("bhxh_round_thousand", True)))
         form.full(ToggleSwitch(form, "Làm tròn tiền đóng tới nghìn (vd 602.700 → 603.000)", self.var_bhxh_round))
@@ -333,7 +366,8 @@ class ControlCenterDialog(ThemedDialog):
                        "rồi áp biểu thuế lũy tiến. Số mặc định theo quy định từ năm 2026 — luật đổi thì sửa lại ở đây.")
         ToggleSwitch(c, "Trừ thuế TNCN khi tính lương Net", self.var_deduct_tax).pack(anchor="w")
         form = FormGrid(c)
-        self.spin_tax_dep = form.row("Số người phụ thuộc", spinbox(form, 0, 20, width=4, value=tax["dependents"]))
+        self.spin_tax_dep = form.row("Số người phụ thuộc", spinbox(form, 0, 20, width=4, value=tax["dependents"]),
+                                     info=INFO["tax_dependents"])
         self.ent_tax_personal = form.row("Giảm trừ bản thân / tháng", money_entry(form, width=16, value=tax["personal_deduction"]))
         self.ent_tax_dependent = form.row("Giảm trừ mỗi người phụ thuộc", money_entry(form, width=16, value=tax["dependent_deduction"]))
         limits, rates = describe_brackets(tax["brackets"])
@@ -347,7 +381,7 @@ class ControlCenterDialog(ThemedDialog):
         c = self._card(page, "Hiển thị")
         form = FormGrid(c)
         form.row("Đồng hồ hiện", Segmented(form, [("gross", "Gross"), ("net", "Net (trừ BHXH & thuế)")],
-                                           self.var_clock_display, bg=self.p["surface"]))
+                                           self.var_clock_display, bg=self.p["surface"]), info=INFO["clock_display"])
         form.pack(fill="x")
 
         c = self._card(page, "Xem trước")
@@ -540,6 +574,7 @@ class ControlCenterDialog(ThemedDialog):
         label(when, "Tháng", color="text2", bg=p["surface"]).pack(side="left")
         spinbox(when, 1, 12, width=4, textvariable=self.var_hol_month).pack(side="left", padx=(8, 14))
         ToggleSwitch(when, "Âm lịch", self.var_hol_lunar).pack(side="left")
+        self._info(when, "holiday_lunar").pack(side="left", padx=(6, 0))
         form.row("Ngày mốc", when)
         span = tk.Frame(form, bg=p["surface"])
         label(span, "Nghỉ trước mốc", color="text2", bg=p["surface"]).pack(side="left")
@@ -547,7 +582,7 @@ class ControlCenterDialog(ThemedDialog):
         label(span, "ngày   ·   tổng", color="text2", bg=p["surface"]).pack(side="left", padx=(0, 8))
         spinbox(span, 1, 15, width=4, textvariable=self.var_hol_days).pack(side="left", padx=(0, 4))
         label(span, "ngày nghỉ", color="text2", bg=p["surface"]).pack(side="left")
-        form.row("Kỳ nghỉ", span)
+        form.row("Kỳ nghỉ", span, info=INFO["holiday_span"])
         form.row("", ToggleSwitch(form, "Nghỉ hưởng lương (bỏ chọn nếu chỉ muốn đếm ngược)", self.var_hol_day_off))
         self.lbl_hol_preview = label(form, "", size=9, color="text3", bg=p["surface"], justify="left", anchor="w")
         form.row("", self.lbl_hol_preview)
@@ -841,7 +876,8 @@ class ControlCenterDialog(ThemedDialog):
             w.destroy()
         alarms = self.app.config.get("alarms", [])
         if not alarms:
-            label(self.alarm_items_frame, "Chưa có báo thức nào.", color="text3", bg=p["surface"]).pack(anchor="w", pady=6)
+            label(self.alarm_items_frame, "Chưa có báo thức nào. Chọn giờ, phút ở thẻ phía trên rồi bấm Thêm.",
+                  color="text3", bg=p["surface"]).pack(anchor="w", pady=6)
             return
         for idx, alm in enumerate(alarms):
             if idx:
@@ -1115,41 +1151,34 @@ class ControlCenterDialog(ThemedDialog):
 
         c = self._card(page, "Trên đồng hồ")
         toggles = [
-            ("Thu nhỏ (chỉ hiện giờ)", cfg.get("mini_mode", False), self._toggle_mini_mode_setting),
-            ("Màu số giờ theo giờ tan làm", cfg.get("dynamic_time_color", True), self._toggle_dynamic_color_setting),
-            ("Tự làm mờ khi rời chuột", cfg.get("auto_hide", False), self._toggle_autohide_setting),
-            ("Câu động viên", cfg.get("show_quote", True), self._toggle_quote_setting),
-            ("Phần trăm ngày làm", cfg.get("show_progress", True), self._toggle_progress_setting),
-            ("CPU & RAM", cfg.get("show_sys_monitor", False), self._toggle_sys_monitor_setting),
-            ("Mèo Pixel", cfg.get("show_mascot", True), self._toggle_mascot_cat_setting),
-            ("Mở bảng mới thì ẩn đồng hồ / bảng cũ", cfg.get("hide_clock_with_dialogs", True), self._toggle_hide_with_dialogs_setting),
+            ("Thu nhỏ (chỉ hiện giờ)", cfg.get("mini_mode", False), self._toggle_mini_mode_setting, "mini_mode"),
+            ("Màu số giờ theo giờ tan làm", cfg.get("dynamic_time_color", True), self._toggle_dynamic_color_setting,
+             "dynamic_color"),
+            ("Tự làm mờ khi rời chuột", cfg.get("auto_hide", False), self._toggle_autohide_setting, "auto_hide"),
+            ("Câu động viên", cfg.get("show_quote", True), self._toggle_quote_setting, None),
+            ("Phần trăm ngày làm", cfg.get("show_progress", True), self._toggle_progress_setting, None),
+            ("CPU & RAM", cfg.get("show_sys_monitor", False), self._toggle_sys_monitor_setting, None),
+            ("Mèo Pixel", cfg.get("show_mascot", True), self._toggle_mascot_cat_setting, None),
+            ("Mở bảng mới thì ẩn đồng hồ / bảng cũ", cfg.get("hide_clock_with_dialogs", True),
+             self._toggle_hide_with_dialogs_setting, "hide_with_dialogs"),
         ]
         self._toggle_vars = {}
-        grid = tk.Frame(c, bg=self.p["surface"])
-        grid.pack(fill="x")
-        for i, (text, val, cmd) in enumerate(toggles):
-            var = tk.BooleanVar(value=val)
-            self._toggle_vars[cmd.__name__] = var
-            ToggleSwitch(grid, text, var, command=cmd).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 28), pady=4)
+        self._toggle_grid(c, toggles)
 
         c = self._card(page, "Nhắc nhở & hệ thống")
-        grid = tk.Frame(c, bg=self.p["surface"])
-        grid.pack(fill="x")
         store_build = is_msix_packaged()
         sys_toggles = [
-            ("Nhắc uống nước mỗi 45 phút", cfg.get("water_reminder", {}).get("enabled", True), self._toggle_water_setting),
-            ("Âm thanh chuông báo", cfg.get("sound_enabled", True), self._toggle_sound_setting),
+            ("Nhắc uống nước mỗi 45 phút", cfg.get("water_reminder", {}).get("enabled", True), self._toggle_water_setting, None),
+            ("Âm thanh chuông báo", cfg.get("sound_enabled", True), self._toggle_sound_setting, None),
         ]
         if not store_build:
             # Bản Microsoft Store: khởi động cùng Windows bật trong Cài đặt Windows, cập nhật do Store lo
             sys_toggles += [
-                ("Khởi động cùng Windows", is_start_with_windows(), self._toggle_autostart_setting),
-                ("Tự kiểm tra bản mới khi mở app", cfg.get("check_updates_on_startup", True), self._toggle_check_update_setting),
+                ("Khởi động cùng Windows", is_start_with_windows(), self._toggle_autostart_setting, None),
+                ("Tự kiểm tra bản mới khi mở app", cfg.get("check_updates_on_startup", True),
+                 self._toggle_check_update_setting, None),
             ]
-        for i, (text, val, cmd) in enumerate(sys_toggles):
-            var = tk.BooleanVar(value=val)
-            self._toggle_vars[cmd.__name__] = var
-            ToggleSwitch(grid, text, var, command=cmd).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 28), pady=4)
+        self._toggle_grid(c, sys_toggles)
         row = self._row(c, (12, 0))
         if store_build:
             label(row, f"Phiên bản {APP_VERSION}  ·  {STORE_TEXTS['update_note']}", color="text3",
@@ -1175,7 +1204,7 @@ class ControlCenterDialog(ThemedDialog):
         self.cmb_ai_prov = Dropdown(form, ["gemini", "openai", "groq", "openrouter", "custom"], width=14)
         self.cmb_ai_prov.set(ai.get("provider", "gemini"))
         form.row("Nhà cung cấp", self.cmb_ai_prov)
-        self.ent_ai_key = form.row("API key", entry(form, width=36, show="•"))
+        self.ent_ai_key = form.row("API key", entry(form, width=36, show="•"), info=INFO["ai_key"])
         self.ent_ai_key.insert(0, ai.get("api_key", ""))
         form.pack(fill="x")
         row = self._row(c, (12, 0))
@@ -1295,3 +1324,61 @@ class ControlCenterDialog(ThemedDialog):
     def _toggle_check_update_setting(self):
         self.app.config["check_updates_on_startup"] = self._var("_toggle_check_update_setting").get()
         self.app.save_config()
+
+    # =====================================================================
+    # Hướng dẫn
+    # =====================================================================
+    def _page_help(self, page):
+        p = self.p
+        c = self._card(page, HELP_TEXTS["mouse_title"])
+        self._help_table(c, HELP_TEXTS["mouse_rows"])
+
+        c = self._card(page, HELP_TEXTS["keys_title"], HELP_TEXTS["keys_hint"])
+        self._help_table(c, HELP_TEXTS["keys_rows"], keycaps=True)
+
+        c = self._card(page, HELP_TEXTS["faq_title"])
+        for i, (question, answer) in enumerate(HELP_TEXTS["faq"]):
+            label(c, question, weight="bold", bg=p["surface"], wraplength=560, justify="left").pack(
+                anchor="w", pady=(14 if i else 0, 2))
+            label(c, answer, color="text2", bg=p["surface"], wraplength=560, justify="left").pack(anchor="w")
+
+        c = self._card(page, HELP_TEXTS["tips_title"], HELP_TEXTS["tips_hint"])
+        self.var_tips_enabled = tk.BooleanVar(value=self.app.tips.enabled)
+        ToggleSwitch(c, HELP_TEXTS["tips_toggle"], self.var_tips_enabled, command=self._toggle_tips_setting).pack(anchor="w")
+        row = self._row(c, (10, 0))
+        self.lbl_tips_progress = label(row, "", color="text3", bg=p["surface"])
+        self.lbl_tips_progress.pack(side="left")
+        self._btn(row, HELP_TEXTS["tips_reset"], self._reset_tips, height=32, font_size=9).pack(side="right")
+        self._refresh_tips_progress()
+
+    def _help_table(self, parent, rows, keycaps=False):
+        """Bảng 2 cột "thao tác — tác dụng"; keycaps=True: cột trái vẽ như phím bấm."""
+        p = self.p
+        grid = tk.Frame(parent, bg=p["surface"])
+        grid.pack(fill="x")
+        key_w = 96 if keycaps else 190
+        grid.grid_columnconfigure(0, minsize=key_w)
+        # Thẻ rộng ~560 px: cột mô tả = phần còn lại sau cột trái (vượt quá là chữ bị cắt ở mép phải)
+        wrap = 540 - key_w
+        for i, (left, right) in enumerate(rows):
+            if keycaps:
+                cell = label(grid, left, size=9, weight="bold", bg=p["surface2"], padx=8, pady=2)
+            else:
+                cell = label(grid, left, bg=p["surface"])
+            cell.grid(row=i, column=0, sticky="w", pady=4)
+            label(grid, right, color="text2", bg=p["surface"], wraplength=wrap, justify="left").grid(
+                row=i, column=1, sticky="w", padx=(12, 0), pady=4)
+
+    def _refresh_tips_progress(self, text=None):
+        tips = self.app.tips
+        self.lbl_tips_progress.configure(
+            text=text or HELP_TEXTS["tips_progress"].format(seen=tips.seen_count(), total=tips.total_count()))
+
+    def _toggle_tips_setting(self):
+        self.app.tips.set_enabled(self.var_tips_enabled.get())
+        self.app.save_config()
+
+    def _reset_tips(self):
+        self.app.tips.reset()
+        self.app.save_config()
+        self._refresh_tips_progress(HELP_TEXTS["tips_reset_done"])
