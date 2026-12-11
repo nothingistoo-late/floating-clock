@@ -1,4 +1,4 @@
-# Chính sách quyền riêng tư — Floating Clock - Đồng hồ lương
+# Chính sách quyền riêng tư — Floating Clock - Đồng hồ vạn năng
 
 *Áp dụng từ ngày 08/12/2026 · [English version below](#privacy-policy-english)*
 
@@ -69,7 +69,7 @@ Câu hỏi về quyền riêng tư: mở issue tại https://github.com/nothingi
 
 *Effective December 8, 2026*
 
-Floating Clock - Đồng hồ lương ("Floating Clock") is a floating desktop clock for office workers.
+Floating Clock - Đồng hồ vạn năng ("Floating Clock") is a floating desktop clock for office workers.
 It has **no accounts, no ads and no telemetry**. Everything you enter or the app records stays on your device.
 
 **Stored locally** (in `%LOCALAPPDATA%\FloatingClock`, never uploaded): your settings (work hours, salary,

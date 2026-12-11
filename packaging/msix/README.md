@@ -18,7 +18,7 @@ Dùng chung một file `FloatingClock.exe`. App tự nhận biết khi đang ch�
 
 1. **Tạo tài khoản**: https://partner.microsoft.com/dashboard → chọn *Individual* (cá nhân), đăng nhập bằng tài khoản Microsoft cá nhân.
 2. **Đặt tên app**: *Apps and games* → *New product* → *MSIX or PWA app* → đặt tên. Tên `Floating Clock` đã có người khác giữ,
-   app dùng tên **`Floating Clock - Đồng hồ lương`** (mặc định trong `build_msix.ps1`).
+   app dùng tên **`Floating Clock - Đồng hồ vạn năng`** (mặc định trong `build_msix.ps1`).
 3. **Lấy danh tính gói**: trong app vừa tạo → *Product management* → *Product identity*. Chép 3 giá trị:
    - `Package/Identity/Name`            → `MSIX_IDENTITY_NAME`
    - `Package/Identity/Publisher`       → `MSIX_PUBLISHER` (dạng `CN=XXXXXXXX-XXXX-...`)

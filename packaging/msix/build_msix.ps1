@@ -40,7 +40,7 @@ if (-not $IdentityName) { $IdentityName = "FloatingClock.Dev" }
 if (-not $Publisher) { $Publisher = "CN=FloatingClockDev" }
 if (-not $PublisherDisplayName) { $PublisherDisplayName = "nothingistoo-late" }
 # File này lưu UTF-8 có BOM để Windows PowerShell 5.1 đọc đúng chữ tiếng Việt — giữ nguyên khi sửa
-if (-not $DisplayName) { $DisplayName = "Floating Clock - Đồng hồ lương" }
+if (-not $DisplayName) { $DisplayName = "Floating Clock - Đồng hồ vạn năng" }
 
 # ---- Phiên bản: "v2.7.0" → "2.7.0.0" (Store bắt buộc số cuối = 0) ----
 if (-not $Version) {
