@@ -517,6 +517,33 @@ STORE_TEXTS = {
     "update_note": "Cập nhật tự động qua Microsoft Store",
 }
 
+# Tự cập nhật bản cài từ GitHub (tải Setup mới, kiểm tra chữ ký, cài đè rồi mở lại app)
+UPDATE_TEXTS = {
+    "btn_auto": "Cập nhật ngay",
+    "btn_manual": "Tải bản mới (GitHub)",
+    "btn_github": "Trang GitHub",
+    "btn_later": "Để sau",
+    "auto_note": "Bấm \"Cập nhật ngay\": app tự tải, kiểm tra chữ ký rồi cài đè và mở lại. "
+                 "Cài đặt, báo thức, lương... của fen được giữ nguyên ( ˘▽˘)っ",
+    "dlg_title": "Cập nhật Floating Clock",
+    "header": "Đang cập nhật lên {version}",
+    "sub": "Đừng lo, app vẫn chạy bình thường trong lúc tải (・ω・)ノ",
+    "stage_manifest": "Đang lấy thông tin xác minh bản phát hành...",
+    "stage_download": "Đang tải bộ cài...",
+    "stage_verify": "Đang kiểm tra chữ ký và SHA256...",
+    "size_fmt": "{done:.1f} / {total:.1f} MB",
+    "ready_header": "Sẵn sàng cài {version}",
+    "ready_body": "Đã tải và xác minh xong (｀・ω・´)ゞ\n\n"
+                  "Bấm \"Cài đặt & mở lại\": đồng hồ sẽ tắt khoảng 10–30 giây để cài bản mới rồi tự mở lại. "
+                  "Hẹn giờ / Pomodoro đang chạy sẽ dừng.",
+    "btn_install": "Cài đặt & mở lại",
+    "btn_cancel": "Hủy",
+    "btn_close": "Đóng",
+    "error_header": "Chưa cập nhật được (｡•́︿•̀｡)",
+    "error_body": "{error}\n\nFen có thể tải bộ cài trên trang GitHub rồi tự cài đè, dữ liệu vẫn được giữ nguyên.",
+    "launch_failed": "Không chạy được bộ cài. Fen mở trang GitHub để tải và cài thủ công nha (；￣Д￣)",
+}
+
 # Hộp thoại "Ủng hộ tác giả"
 DONATE_TEXTS = {
     "title": "Ủng hộ tác giả",

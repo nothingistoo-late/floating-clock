@@ -34,6 +34,8 @@ SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+; App tự cập nhật chạy Setup kèm /CLOSEAPPLICATIONS: nếu đồng hồ chưa tắt hẳn thì Setup tự đóng giúp
+CloseApplications=yes
 
 ; Visuals
 SetupIconFile=..\icon.ico
@@ -70,3 +72,12 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; Tự cập nhật từ trong app: app chạy Setup với /SILENT /RELAUNCH=1 rồi tự thoát → cài xong mở lại app luôn
+; (cài im lặng bình thường, vd. IT triển khai hàng loạt, không có /RELAUNCH=1 nên không tự mở app)
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+
+[Code]
+function ShouldRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

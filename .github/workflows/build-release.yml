@@ -127,6 +127,20 @@ jobs:
           $ver = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "v1.0.0" }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$ver" installer\installer.iss
 
+      # Ký bộ cài cho tính năng "Cập nhật ngay" trong app (xem tools/sign_release.py).
+      # Khóa bí mật nằm ở Settings > Secrets and variables > Actions > Secrets: UPDATE_SIGNING_KEY.
+      # Chưa có khóa và app cũng chưa có khóa công khai → bỏ qua (người dùng tải tay như cũ);
+      # app ĐÃ có khóa công khai mà thiếu secret → dừng build để không phát hành bản tự cập nhật hỏng.
+      - name: ✍️ Sign installer for in-app auto-update
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: powershell
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          $ver = $env:GITHUB_REF_NAME
+          python tools/sign_release.py sign "dist\FloatingClock_Setup_$ver.exe" --version $ver --out "dist\update-manifest.json" --skip-if-no-key
+          if ($LASTEXITCODE -ne 0) { throw "Ky update-manifest.json that bai" }
+
       - name: 🗜️ Create Portable ZIP Package
         shell: powershell
         run: |
@@ -158,5 +172,6 @@ jobs:
           files: |
             dist/FloatingClock_Setup_*.exe
             dist/FloatingClock_Portable_*.zip
+            dist/update-manifest.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,12 +1,14 @@
 """
 Update Notification Dialog
 Displays release notes and provides direct link to download the new version.
+Bản cài bằng Setup (có chữ ký cập nhật) thì thêm nút "Cập nhật ngay" để app tự tải & cài.
 """
 import tkinter as tk
 import webbrowser
 from tkinter import ttk
 
 from app.core.text_utils import strip_emoji
+from app.messages import UPDATE_TEXTS
 from app.services.update_service import UpdateManager
 from app.ui.widgets import RoundedButton, ThemedDialog, header, label
 
@@ -14,8 +16,10 @@ from app.ui.widgets import RoundedButton, ThemedDialog, header, label
 class UpdateNotificationDialog(ThemedDialog):
     """Cửa sổ thông báo có phiên bản mới với changelog và nút tải về"""
 
-    def __init__(self, master, update_info, extra_note=None):
+    def __init__(self, master, update_info, extra_note=None, on_auto_update=None):
+        """:param on_auto_update: fn(update_info) — có thì hiện nút "Cập nhật ngay" (app tự cài)"""
         self.update_info = update_info or {}
+        self.on_auto_update = on_auto_update
         latest = self.update_info.get("latest_version", "mới nhất")
         super().__init__(master, f"Có bản cập nhật mới ({latest})", width=520)
         self.extra_note = strip_emoji(extra_note) if extra_note else None
@@ -27,6 +31,8 @@ class UpdateNotificationDialog(ThemedDialog):
         header(body, "Đã có phiên bản mới", f"Đang dùng {curr}  →  bản mới nhất {latest}", wrap=470).pack(fill="x")
         if self.extra_note:
             label(body, self.extra_note, size=9, color="success", wraplength=470, justify="left").pack(anchor="w", pady=(6, 0))
+        if self.on_auto_update:
+            label(body, UPDATE_TEXTS["auto_note"], size=9, color="text2", wraplength=470, justify="left").pack(anchor="w", pady=(6, 0))
 
         rel_title = strip_emoji(self.update_info.get("title", ""))
         if rel_title and rel_title != latest:
@@ -47,8 +53,17 @@ class UpdateNotificationDialog(ThemedDialog):
         txt.configure(state="disabled")
 
         foot = self.footer()
-        RoundedButton(foot, "Tải bản mới (GitHub)", command=self._open_download, variant="primary", height=38).pack(side="right")
-        RoundedButton(foot, "Để sau", command=self.close, variant="secondary", height=38).pack(side="right", padx=(0, 8))
+        if self.on_auto_update:
+            RoundedButton(foot, UPDATE_TEXTS["btn_auto"], command=self._auto_update, variant="primary", height=38).pack(side="right")
+            RoundedButton(foot, UPDATE_TEXTS["btn_github"], command=self._open_download, variant="secondary", height=38).pack(side="right", padx=(0, 8))
+        else:
+            RoundedButton(foot, UPDATE_TEXTS["btn_manual"], command=self._open_download, variant="primary", height=38).pack(side="right")
+        RoundedButton(foot, UPDATE_TEXTS["btn_later"], command=self.close, variant="secondary", height=38).pack(side="right", padx=(0, 8))
+
+    def _auto_update(self):
+        info, cb = self.update_info, self.on_auto_update
+        self.destroy()
+        cb(info)
 
     def _open_download(self):
         # Chỉ mở link GitHub hợp lệ (chống link lạ trong phản hồi API)

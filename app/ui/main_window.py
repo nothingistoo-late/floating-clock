@@ -31,6 +31,7 @@ from app.core.win32_utils import (
 )
 from app.services.ai_service import AIManager
 from app.services.sound_service import FocusSoundManager, sound_mgr
+from app.services.update_installer import UpdateInstaller
 from app.services.update_service import UpdateManager
 from app.services.ytdlp_updater import YtDlpUpdater
 from app.services.weather_service import WeatherManager
@@ -41,6 +42,7 @@ from app.ui.dialogs.donate_dialog import DonateDialog
 from app.ui.dialogs.hydration_dialog import HydrationReminderDialog
 from app.ui.dialogs.task_dialog import QuickTaskDialog
 from app.ui.dialogs.update_dialog import UpdateNotificationDialog
+from app.ui.dialogs.update_install_dialog import UpdateInstallDialog
 from app.ui.dialogs.update_progress_dialog import UpdateProgressDialog
 from app.ui.dialogs.weather_dialog import WeatherForecastDialog
 from app.ui.dialogs.overtime_start_dialog import OvertimeStartDialog
@@ -57,7 +59,8 @@ from app.core.logger import log_exception_throttled
 from app.services.mascot_service import MascotManager
 from app.services.tip_service import TipService
 from app.messages import (
-    ALERT_MESSAGES, CAPTURE_TEXTS, GOALS_TEXTS, PROFILE_TEXTS, STORE_TEXTS, TIP_PREFIX, TIPS, USAGE_TEXTS,
+    ALERT_MESSAGES, CAPTURE_TEXTS, GOALS_TEXTS, PROFILE_TEXTS, STORE_TEXTS, TIP_PREFIX, TIPS, UPDATE_TEXTS,
+    USAGE_TEXTS,
 )
 from app.core.app_usage import CAT_FUN, fmt_duration, fmt_money, is_paid_moment, money_for
 from app.core.license import LicenseManager
@@ -833,7 +836,10 @@ class FloatingClock:
                             return
                     except Exception:
                         pass
-                self._update_dialog = UpdateNotificationDialog(self, update_info, extra_note=yt_note)
+                auto = self.start_self_update if UpdateInstaller.can_self_update(update_info) else None
+                self._update_dialog = UpdateNotificationDialog(
+                    self, update_info, extra_note=yt_note, on_auto_update=auto,
+                )
                 self._bind_dialog_restore(self._update_dialog, stack=False)
                 self.root.after(80, self.ensure_window_visible)
             elif interactive:
@@ -892,6 +898,30 @@ class FloatingClock:
             callback=_on_app_result,
             dispatcher=lambda fn: self.root.after(0, fn),
         )
+
+    def start_self_update(self, update_info):
+        """Bấm "Cập nhật ngay": mở cửa sổ tải + xác minh bộ cài (bản cài bằng Setup từ GitHub)."""
+        dlg = getattr(self, "_update_install_dialog", None)
+        try:
+            if dlg is not None and dlg.winfo_exists():
+                self._show_tracked_dialog(dlg)
+                return
+        except Exception:
+            pass
+        if getattr(self, "update_installer", None) is None:
+            self.update_installer = UpdateInstaller()
+        self._update_install_dialog = UpdateInstallDialog(
+            self, update_info, self.update_installer, on_install=self.install_update_and_quit,
+        )
+        self._bind_dialog_restore(self._update_install_dialog, stack=False)
+
+    def install_update_and_quit(self, setup_path):
+        """Chạy bộ cài đã xác minh (im lặng, cài xong tự mở lại app) rồi thoát để nhường file exe."""
+        if not UpdateInstaller.launch_installer(setup_path):
+            self._safe_messagebox("showerror", UPDATE_TEXTS["dlg_title"], UPDATE_TEXTS["launch_failed"])
+            UpdateManager.open_release_page()
+            return
+        self.quit_app()
 
     @staticmethod
     def _ytdlp_result_text(res):
