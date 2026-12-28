@@ -47,7 +47,7 @@ class QuickTaskDialog(ThemedDialog):
         self.app.config["focus_task"]["text"] = txt
         self.app.config["focus_task"]["enabled"] = self.var_enable.get() and bool(txt)
         self.app.save_config()
-        self.app.update_extra_info_visibility()
+        self.app.refresh_view()
         self.destroy()
 
     def clear_task(self):
@@ -55,5 +55,5 @@ class QuickTaskDialog(ThemedDialog):
         self.app.config["focus_task"]["text"] = ""
         self.app.config["focus_task"]["enabled"] = False
         self.app.save_config()
-        self.app.update_extra_info_visibility()
+        self.app.refresh_view()
         self.destroy()

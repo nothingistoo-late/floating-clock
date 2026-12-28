@@ -10,6 +10,7 @@ from tkinter import ttk
 
 from app.messages import UPDATE_TEXTS as T
 from app.services.update_service import UpdateManager
+from app.ui.dpi import px
 from app.ui.widgets import RoundedButton, ThemedDialog, header, label
 
 MB = 1024 * 1024
@@ -65,7 +66,7 @@ class UpdateInstallDialog(ThemedDialog):
             return
 
         header(body, T["header"].format(version=self.version), T["sub"], wrap=390).pack(fill="x")
-        self._bar = ttk.Progressbar(body, mode="determinate", maximum=1000, length=390)
+        self._bar = ttk.Progressbar(body, mode="determinate", maximum=1000, length=px(390))
         self._bar.pack(fill="x", pady=(14, 8))
         row = tk.Frame(body, bg=self.p["surface"])
         row.pack(fill="x")

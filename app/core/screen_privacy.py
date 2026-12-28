@@ -10,6 +10,7 @@ import ctypes
 import sys
 from ctypes import wintypes
 
+from app.core.logger import log_exception_throttled
 from app.core.win32_utils import resolve_tk_hwnds
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -45,6 +46,7 @@ def set_hidden_from_capture(tk_window, enable=True):
             return False
         return bool(_user32.SetWindowDisplayAffinity(top, WDA_EXCLUDEFROMCAPTURE if enable else WDA_NONE))
     except Exception:
+        log_exception_throttled(source="CapturePrivacy")
         return False
 
 
@@ -153,4 +155,5 @@ def copy_widget_to_clipboard(widget):
         dib = grab_region_dib(widget.winfo_rootx(), widget.winfo_rooty(), widget.winfo_width(), widget.winfo_height())
         return copy_dib_to_clipboard(dib)
     except Exception:
+        log_exception_throttled(source="CopyCard")
         return False

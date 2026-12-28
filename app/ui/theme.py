@@ -8,7 +8,16 @@ Theme — bộ quy chuẩn giao diện dùng chung (màu, font, khoảng cách, 
   Windows 10 vẫn đổi được màu thanh tiêu đề, góc giữ vuông).
 """
 import ctypes
+import glob
+import os
+import tkinter as tk
+import tkinter.font as tkfont
 from ctypes import wintypes
+from tkinter import ttk
+
+from app.config import BUNDLE_DIR
+from app.core.logger import log_exception_throttled
+from app.ui.dpi import px
 
 LIGHT = "light"
 DARK = "dark"
@@ -90,17 +99,19 @@ def set_mode(new_mode):
     if _state["config"] is not None:
         _state["config"]["ui_theme"] = new_mode
         if _state["save"]:
-            try:
-                _state["save"]()
-            except Exception:
-                pass
+            _state["save"]()
+    refresh()
+
+
+def refresh():
+    """Cho mọi cửa sổ đang mở vẽ lại theo giao diện hiện tại (vừa đổi Sáng / Tối, vừa nhập cài đặt)."""
     if _state["root"] is not None:
         apply_ttk_styles(_state["root"])
-    for cb in list(_state["listeners"].values()):
+    for callback in list(_state["listeners"].values()):
         try:
-            cb()
+            callback()
         except Exception:
-            pass
+            log_exception_throttled(source="ThemeChange")
 
 
 def toggle():
@@ -147,7 +158,6 @@ def time_colors():
 def apply_ttk_styles(widget):
     """Tô ttk theo chế độ hiện tại. ttk tự vẽ lại khi style đổi → không cần dựng lại cửa sổ."""
     try:
-        from tkinter import ttk
         p = palette()
         st = ttk.Style(widget)
         st.theme_use("clam")
@@ -158,7 +168,7 @@ def apply_ttk_styles(widget):
         # Combobox
         st.configure("TCombobox", fieldbackground=p["surface2"], background=p["surface2"], foreground=p["text"],
                      arrowcolor=p["text2"], bordercolor=p["border"], lightcolor=p["surface2"], darkcolor=p["surface2"],
-                     padding=(8, 5))
+                     padding=(px(8), px(5)))
         st.map("TCombobox",
                fieldbackground=[("readonly", p["surface2"])],
                foreground=[("readonly", p["text"])],
@@ -171,22 +181,22 @@ def apply_ttk_styles(widget):
         widget.option_add("*TCombobox*Listbox.font", f_text)
         # Bảng (Treeview)
         st.configure("Treeview", background=p["surface"], fieldbackground=p["surface"], foreground=p["text"],
-                     rowheight=30, bordercolor=p["border"], borderwidth=0, font=f_text)
+                     rowheight=px(30), bordercolor=p["border"], borderwidth=0, font=f_text)
         st.map("Treeview", background=[("selected", tint("accent", 0.18))], foreground=[("selected", p["text"])])
         st.configure("Treeview.Heading", background=p["surface2"], foreground=p["text2"], relief="flat",
-                     font=font(widget, 9, "bold"), bordercolor=p["border"], padding=(8, 6))
+                     font=font(widget, 9, "bold"), bordercolor=p["border"], padding=(px(8), px(6)))
         st.map("Treeview.Heading", background=[("active", p["surface2"])])
         # Thanh cuộn mảnh
         for orient in ("Vertical", "Horizontal"):
             st.configure(f"{orient}.TScrollbar", background=p["border"], troughcolor=p["surface"],
                          bordercolor=p["surface"], lightcolor=p["border"], darkcolor=p["border"],
-                         arrowcolor=p["text3"], gripcount=0, arrowsize=10)
+                         arrowcolor=p["text3"], gripcount=0, arrowsize=px(10))
             st.map(f"{orient}.TScrollbar", background=[("active", p["border_strong"])])
         # Thanh tiến độ
         st.configure("Horizontal.TProgressbar", background=p["accent"], troughcolor=p["surface2"],
-                     bordercolor=p["surface2"], lightcolor=p["accent"], darkcolor=p["accent"], thickness=6)
+                     bordercolor=p["surface2"], lightcolor=p["accent"], darkcolor=p["accent"], thickness=px(6))
     except Exception:
-        pass
+        log_exception_throttled(source="TtkStyles")
 
 
 # ---------------- Font ----------------
@@ -203,20 +213,16 @@ def load_bundled_fonts():
         return
     _fonts_loaded["done"] = True
     try:
-        import glob
-        import os
-        from app.config import BUNDLE_DIR
         font_dir = os.path.join(BUNDLE_DIR, "app", "assets", "fonts")
         for path in glob.glob(os.path.join(font_dir, "*.ttf")):
             ctypes.windll.gdi32.AddFontResourceExW(path, _FR_PRIVATE, 0)
     except Exception:
-        pass
+        log_exception_throttled(source="BundledFonts")
 
 
 def _resolve_fonts(widget):
     load_bundled_fonts()
     try:
-        import tkinter.font as tkfont
         families = set(tkfont.families(widget))
     except Exception:
         families = set()
@@ -245,7 +251,6 @@ def text_dy(widget, font_spec):
     if key in _dy_cache:
         return _dy_cache[key]
     try:
-        import tkinter.font as tkfont
         f = tkfont.Font(root=widget, font=font_spec)
         asc, desc = f.metrics("ascent"), f.metrics("descent")
         size = int(f.actual("size"))
@@ -276,19 +281,28 @@ def font(widget, size=10, weight="normal", kind="text"):
 # ---------------- Khung cửa sổ (Windows DWM) ----------------
 _DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 _DWMWA_WINDOW_CORNER_PREFERENCE = 33
+_DWMWA_BORDER_COLOR = 34
 _DWMWCP_ROUND = 2
 _SWP_FRAME_REFRESH = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
 
 
-def round_corners(win):
-    """Chỉ bo góc (cửa sổ không viền: bong bóng lời thoại, popup...)."""
+def round_corners(win, border=None):
+    """
+    Bo góc cửa sổ không viền (đồng hồ, bong bóng lời thoại, popup...). Windows 10 giữ góc vuông.
+    :param border: màu viền mảnh "#RRGGBB" do Windows vẽ; None = để mặc định
+    """
     try:
         win.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
+        hwnd = wintypes.HWND(ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id())
+        dwm = ctypes.windll.dwmapi
         corner = ctypes.c_int(_DWMWCP_ROUND)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), _DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(corner), ctypes.sizeof(corner))
-    except Exception:
-        pass
+        dwm.DwmSetWindowAttribute(hwnd, _DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(corner), ctypes.sizeof(corner))
+        if border:
+            r, g, b = (int(border[i:i + 2], 16) for i in (1, 3, 5))
+            color = ctypes.c_uint(r | (g << 8) | (b << 16))     # COLORREF = 0x00BBGGRR
+            dwm.DwmSetWindowAttribute(hwnd, _DWMWA_BORDER_COLOR, ctypes.byref(color), ctypes.sizeof(color))
+    except (OSError, tk.TclError):
+        pass       # trang trí thôi, không có thì vẫn dùng bình thường
 
 
 def apply_window_chrome(win, dark=None):

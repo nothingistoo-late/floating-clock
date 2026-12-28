@@ -13,14 +13,21 @@ Tk không bo góc / không có công tắc → các widget ở đây tự vẽ t
 - Tooltip             : khung chú thích nổi khi rê chuột (danh sách "tên — giá trị" hoặc một đoạn chữ)
 - InfoIcon            : biểu tượng (i) nhỏ cạnh ô cài đặt, rê chuột vào hiện giải thích
 - ThemedDialog        : khuôn hộp thoại chung (thanh tiêu đề sáng/tối, bo góc, hiện mờ dần, tự vẽ lại khi đổi theme)
+
+Kích thước truyền vào (width, height, radius...) viết theo màn hình 100%, widget tự nhân tỉ lệ màn hình (app/ui/dpi.py).
 """
+import ctypes
 import math
 import sys
 import tkinter as tk
 import tkinter.font as tkfont
+from ctypes import wintypes
 from tkinter import ttk
 
+from app.core.logger import log_exception_throttled
+from app.core.win32_utils import get_monitor_work_area
 from app.ui import theme
+from app.ui.dpi import px
 
 
 # =====================================================================
@@ -70,13 +77,13 @@ def _aa_image(widget, w, h, r, fill, outline, ow, under):
     under_px = bytes((ur, ug, ub))
 
     def pixel(x, y):
-        px = abs(x + 0.5 - hw) - ix
-        py = abs(y + 0.5 - hh) - iy
+        dx = abs(x + 0.5 - hw) - ix
+        dy = abs(y + 0.5 - hh) - iy
         # khoảng cách có dấu tới mép hình chữ nhật bo góc (âm = bên trong)
-        if px > 0 and py > 0:
-            d = math.hypot(px, py) - r
+        if dx > 0 and dy > 0:
+            d = math.hypot(dx, dy) - r
         else:
-            d = max(px, py) - r
+            d = max(dx, dy) - r
         a_out = 0.5 - d
         if a_out <= 0:
             return under_px
@@ -163,15 +170,16 @@ class RoundedButton(tk.Canvas):
     def __init__(self, parent, text, command=None, variant="secondary", bg=None,
                  width=None, height=34, radius=theme.RADIUS_M, font_size=10, bold=None):
         self._bg = bg or _bg_of(parent)
+        height = px(height)
         super().__init__(parent, height=height, bg=self._bg, highlightthickness=0, bd=0, cursor="hand2", takefocus=0)
         self.text = text
         self.command = command
         self.variant = variant
-        self.radius = radius
+        self.radius = px(radius)
         self._height = height
         self._font_size = font_size
         self._bold = bold
-        self._fixed_width = width
+        self._fixed_width = px(width)
         self._hover = False
         self._pressed = False
         self._enabled = True
@@ -186,7 +194,7 @@ class RoundedButton(tk.Canvas):
     def _apply_font(self):
         bold = (self.variant in ("primary", "danger")) if self._bold is None else self._bold
         self._font = theme.font(self, self._font_size, "bold" if bold else "normal")
-        self._width = self._fixed_width or (_text_width(self, self._font, self.text) + 32)
+        self._width = self._fixed_width or (_text_width(self, self._font, self.text) + px(32))
         self.configure(width=self._width)
 
     # ---- trạng thái ----
@@ -280,7 +288,8 @@ class ToggleSwitch(tk.Canvas):
 
     def __init__(self, parent, text="", variable=None, command=None, bg=None, font_size=10, text_color="text"):
         self._bg = bg or _bg_of(parent)
-        super().__init__(parent, height=max(self.TRACK_H + 6, 28), bg=self._bg, highlightthickness=0, bd=0, cursor="hand2", takefocus=0)
+        self._track_w, self._track_h = px(self.TRACK_W), px(self.TRACK_H)
+        super().__init__(parent, height=px(28), bg=self._bg, highlightthickness=0, bd=0, cursor="hand2", takefocus=0)
         self.variable = variable if variable is not None else tk.BooleanVar(value=False)
         self.command = command
         self.text = text
@@ -290,7 +299,7 @@ class ToggleSwitch(tk.Canvas):
         self._anim = None
         self._hover = False
         tw = _text_width(self, self._font, text) if text else 0
-        self.configure(width=self.TRACK_W + (12 + tw if text else 0) + 2)
+        self.configure(width=self._track_w + (px(12) + tw if text else 0) + 2)
         self.bind("<Button-1>", self._on_click)
         self.bind("<Enter>", lambda e: self._set_hover(True))
         self.bind("<Leave>", lambda e: self._set_hover(False))
@@ -346,19 +355,20 @@ class ToggleSwitch(tk.Canvas):
         self.delete("all")
         on = self.variable.get()
         h = int(self.cget("height"))
-        y1 = (h - self.TRACK_H) / 2
-        y2 = y1 + self.TRACK_H
+        track_w, track_h = self._track_w, self._track_h
+        y1 = (h - track_h) / 2
+        y2 = y1 + track_h
         track_on = p["accent_hover"] if self._hover else p["accent"]
         track_off = p["border_strong"] if self._hover else p["border"]
         fill = theme.blend(track_on, track_off, self._knob)
-        rounded_rect(self, 1, y1, 1 + self.TRACK_W, y2, self.TRACK_H / 2, fill=fill, outline=fill)
-        r = self.TRACK_H / 2 - 3
-        cx = 1 + self.TRACK_H / 2 + (self.TRACK_W - self.TRACK_H) * self._knob
+        rounded_rect(self, 1, y1, 1 + track_w, y2, track_h / 2, fill=fill, outline=fill)
+        r = track_h / 2 - px(3)
+        cx = 1 + track_h / 2 + (track_w - track_h) * self._knob
         cy = (y1 + y2) / 2
         knob = "#FFFFFF" if (on or not theme.is_dark()) else p["text2"]
         aa_circle(self, cx, cy, r, fill=knob, under=fill)
         if self.text:
-            self.create_text(self.TRACK_W + 13, cy - theme.text_dy(self, self._font), text=self.text, anchor="w",
+            self.create_text(track_w + px(12) + 1, cy - theme.text_dy(self, self._font), text=self.text, anchor="w",
                              font=self._font, fill=p[self._text_color])
 
 
@@ -367,9 +377,12 @@ class ToggleSwitch(tk.Canvas):
 # =====================================================================
 class Segmented(tk.Canvas):
     """options: list (value, label). variable: tk.StringVar. Chọn đoạn nào → đoạn đó nổi lên."""
+    PAD = 4      # khe giữa viền ngoài và đoạn đang chọn
 
     def __init__(self, parent, options, variable, command=None, bg=None, font_size=10, height=34, min_seg=0):
         self._bg = bg or _bg_of(parent)
+        height = px(height)
+        self._pad = px(self.PAD)
         super().__init__(parent, height=height, bg=self._bg, highlightthickness=0, bd=0, takefocus=0)
         self.options = list(options)
         self.variable = variable
@@ -377,8 +390,8 @@ class Segmented(tk.Canvas):
         self._h = height
         self._font = theme.font(self, font_size)
         self._font_b = theme.font(self, font_size, "bold")
-        self._widths = [max(min_seg, _text_width(self, self._font_b, lbl) + 28) for _, lbl in self.options]
-        self.configure(width=sum(self._widths) + 8)
+        self._widths = [max(px(min_seg), _text_width(self, self._font_b, lbl) + px(28)) for _, lbl in self.options]
+        self.configure(width=sum(self._widths) + 2 * self._pad)
         self._hover = None
         self.bind("<Button-1>", self._on_click)
         self.bind("<Motion>", self._on_motion)
@@ -402,7 +415,7 @@ class Segmented(tk.Canvas):
             pass
 
     def _index_at(self, x):
-        cur = 4
+        cur = self._pad
         for i, w in enumerate(self._widths):
             if cur <= x < cur + w:
                 return i
@@ -432,17 +445,18 @@ class Segmented(tk.Canvas):
     def _draw(self):
         p = theme.palette()
         self.delete("all")
-        total = sum(self._widths) + 8
+        pad = self._pad
+        total = sum(self._widths) + 2 * pad
         rounded_rect(self, 0, 0, total, self._h, self._h / 2, fill=p["surface2"], outline=p["border"])
-        cur = 4
+        cur = pad
         sel = self.variable.get()
         for i, ((val, lbl), w) in enumerate(zip(self.options, self._widths)):
             on = val == sel
             if on:
-                rounded_rect(self, cur, 4, cur + w, self._h - 4, (self._h - 8) / 2,
+                rounded_rect(self, cur, pad, cur + w, self._h - pad, self._h / 2 - pad,
                              fill=p["surface"], outline=p["border_strong"], under=p["surface2"])
             elif self._hover == i:
-                rounded_rect(self, cur, 4, cur + w, self._h - 4, (self._h - 8) / 2,
+                rounded_rect(self, cur, pad, cur + w, self._h - pad, self._h / 2 - pad,
                              fill=theme.blend(p["border"], p["surface2"], 0.5), under=p["surface2"])
             self.create_text(cur + w / 2, self._h / 2 - theme.text_dy(self, self._font), text=lbl, font=self._font_b if on else self._font,
                              fill=p["accent"] if on else p["text2"])
@@ -469,10 +483,12 @@ class RoundedField(tk.Canvas):
         p = theme.palette()
         self._font = theme.font(parent, size)
         self._spin = spin
+        self._pad_x, self._spin_w = px(self.PAD_X), px(self.SPIN_W)
+        height = px(height)
         char_w = tkfont.Font(root=parent, font=self._font).measure("0")
-        req_w = int(width * char_w) + 2 * self.PAD_X + (self.SPIN_W if spin else 0)
+        req_w = int(width * char_w) + 2 * self._pad_x + (self._spin_w if spin else 0)
         super().__init__(parent, width=req_w, height=height, bg=self._bg, highlightthickness=0, bd=0, cursor="xterm")
-        self._radius = radius
+        self._radius = px(radius)
         self._focus = False
         self._hover = False
         kw = {"textvariable": textvariable} if textvariable is not None else {}
@@ -485,14 +501,15 @@ class RoundedField(tk.Canvas):
         if show:
             self.entry.configure(show=show)
         self._dy = theme.text_dy(self, self._font)
-        self._win = self.create_window(self.PAD_X, height / 2 - self._dy, window=self.entry, anchor="w")
-        self.entry.bind("<FocusIn>", lambda e: self._set(focus=True), add="+")
-        self.entry.bind("<FocusOut>", lambda e: self._set(focus=False), add="+")
+        self._win = self.create_window(self._pad_x, height / 2 - self._dy, window=self.entry, anchor="w")
+        # _e=None: Tk đôi khi gọi lại lệnh đã gắn mà không kèm event (lúc bảng đang đóng) → không văng TypeError
+        self.entry.bind("<FocusIn>", lambda _e=None: self._set(focus=True), add="+")
+        self.entry.bind("<FocusOut>", lambda _e=None: self._set(focus=False), add="+")
         for w in (self, self.entry):
-            w.bind("<Enter>", lambda e: self._set(hover=True), add="+")
-            w.bind("<Leave>", lambda e: self._set(hover=False), add="+")
+            w.bind("<Enter>", lambda _e=None: self._set(hover=True), add="+")
+            w.bind("<Leave>", lambda _e=None: self._set(hover=False), add="+")
         self.bind("<Button-1>", self._on_click)
-        self.bind("<Configure>", lambda e: self._layout())
+        self.bind("<Configure>", lambda _e=None: self._layout())
         if spin:
             self.entry.bind("<Up>", lambda e: (self._step(+1), "break")[1])
             self.entry.bind("<Down>", lambda e: (self._step(-1), "break")[1])
@@ -532,8 +549,8 @@ class RoundedField(tk.Canvas):
     def _layout(self):
         w = max(30, int(self.winfo_width() if self.winfo_ismapped() else self.cget("width")))
         h = max(24, int(self.winfo_height() if self.winfo_ismapped() else self.cget("height")))
-        inner_w = w - 2 * self.PAD_X - (self.SPIN_W if self._spin else 0)
-        self.coords(self._win, self.PAD_X, h / 2 - self._dy)
+        inner_w = w - 2 * self._pad_x - (self._spin_w if self._spin else 0)
+        self.coords(self._win, self._pad_x, h / 2 - self._dy)
         self.itemconfigure(self._win, width=max(10, inner_w))
         self._draw(w, h)
 
@@ -543,7 +560,7 @@ class RoundedField(tk.Canvas):
         h = h or max(24, int(self.winfo_height() if self.winfo_ismapped() else self.cget("height")))
         tk.Canvas.delete(self, "frame")
         if self._focus:
-            outline, width = p["accent"], 2
+            outline, width = p["accent"], px(2)
         elif self._hover:
             outline, width = p["border_strong"], 1
         else:
@@ -552,15 +569,15 @@ class RoundedField(tk.Canvas):
         self.tag_lower(item)
         if self._spin:
             # 2 mũi tên nhỏ tự vẽ (lên / xuống) ở mép phải
-            cx, cy, s = w - self.SPIN_W / 2 - 4, h / 2, 4
+            cx, cy, s, gap = w - self._spin_w / 2 - px(4), h / 2, px(4), px(2)
             col = p["text2"]
-            self.create_polygon(cx - s, cy - 2, cx + s, cy - 2, cx, cy - 2 - s, fill=col, outline="", tags=("frame",))
-            self.create_polygon(cx - s, cy + 2, cx + s, cy + 2, cx, cy + 2 + s, fill=col, outline="", tags=("frame",))
+            self.create_polygon(cx - s, cy - gap, cx + s, cy - gap, cx, cy - gap - s, fill=col, outline="", tags=("frame",))
+            self.create_polygon(cx - s, cy + gap, cx + s, cy + gap, cx, cy + gap + s, fill=col, outline="", tags=("frame",))
 
     def _on_click(self, e):
         if self._spin:
             w = int(self.winfo_width())
-            if e.x >= w - self.SPIN_W - 6:
+            if e.x >= w - self._spin_w - px(6):
                 self._step(+1 if e.y < int(self.winfo_height()) / 2 else -1)
                 return
         self.entry.focus_set()
@@ -594,8 +611,6 @@ def disable_ime(widget):
     if sys.platform != "win32":
         return
     try:
-        import ctypes
-        from ctypes import wintypes
         imm = ctypes.windll.imm32
         imm.ImmAssociateContext.argtypes = [wintypes.HWND, wintypes.HANDLE]
         imm.ImmAssociateContext.restype = wintypes.HANDLE
@@ -696,8 +711,8 @@ class Dropdown(tk.Canvas):
         self._font = theme.font(parent, size)
         self.values = list(values)
         char_w = tkfont.Font(root=parent, font=self._font).measure("0")
-        req_w = int(width * char_w) + 48
-        super().__init__(parent, width=req_w, height=height, bg=self._bg, highlightthickness=0, bd=0, cursor="hand2")
+        req_w = int(width * char_w) + px(48)
+        super().__init__(parent, width=req_w, height=px(height), bg=self._bg, highlightthickness=0, bd=0, cursor="hand2")
         self._value = self.values[0] if self.values else ""
         self._hover = False
         self.bind("<Button-1>", self._open)
@@ -745,11 +760,11 @@ class Dropdown(tk.Canvas):
         self.delete("all")
         w = max(40, int(self.winfo_width() if self.winfo_ismapped() else self.cget("width")))
         h = max(24, int(self.winfo_height() if self.winfo_ismapped() else self.cget("height")))
-        rounded_rect(self, 1, 1, w - 1, h - 1, theme.RADIUS_M, fill=p["surface2"],
+        rounded_rect(self, 1, 1, w - 1, h - 1, px(theme.RADIUS_M), fill=p["surface2"],
                      outline=p["border_strong"] if self._hover else p["border"])
-        self.create_text(12, h / 2 - theme.text_dy(self, self._font), text=self._value, anchor="w", font=self._font, fill=p["text"])
-        cx, cy, s = w - 16, h / 2, 4  # mũi tên xuống
-        self.create_polygon(cx - s, cy - 2, cx + s, cy - 2, cx, cy + 3, fill=p["text2"], outline="")
+        self.create_text(px(12), h / 2 - theme.text_dy(self, self._font), text=self._value, anchor="w", font=self._font, fill=p["text"])
+        cx, cy, s = w - px(16), h / 2, px(4)  # mũi tên xuống
+        self.create_polygon(cx - s, cy - px(2), cx + s, cy - px(2), cx, cy + px(3), fill=p["text2"], outline="")
 
 
 class Tooltip:
@@ -826,12 +841,13 @@ class Tooltip:
             win.update_idletasks()
             w, h = win.winfo_reqwidth(), win.winfo_reqheight()
             sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
-            x = self.widget.winfo_pointerx() + self.OFFSET
-            y = self.widget.winfo_pointery() + self.OFFSET
-            if x + w > sw - 8:
-                x = max(8, sw - w - 8)
-            if y + h > sh - 8:   # sát mép dưới → hiện phía trên con trỏ
-                y = max(8, self.widget.winfo_pointery() - h - self.OFFSET)
+            offset, margin = px(self.OFFSET), px(8)
+            x = self.widget.winfo_pointerx() + offset
+            y = self.widget.winfo_pointery() + offset
+            if x + w > sw - margin:
+                x = max(margin, sw - w - margin)
+            if y + h > sh - margin:   # sát mép dưới → hiện phía trên con trỏ
+                y = max(margin, self.widget.winfo_pointery() - h - offset)
             win.geometry(f"+{x}+{y}")
             win.deiconify()
             self.win = win
@@ -856,7 +872,7 @@ class InfoIcon(tk.Canvas):
 
     def __init__(self, parent, text, bg=None):
         self._bg = bg or _bg_of(parent)
-        super().__init__(parent, width=self.SIZE, height=self.SIZE, bg=self._bg, highlightthickness=0, bd=0,
+        super().__init__(parent, width=px(self.SIZE), height=px(self.SIZE), bg=self._bg, highlightthickness=0, bd=0,
                          cursor="question_arrow")
         self._hover = False
         self._font = theme.font(parent, 8, "bold")
@@ -872,7 +888,7 @@ class InfoIcon(tk.Canvas):
     def _draw(self):
         p = theme.palette()
         self.delete("all")
-        c = self.SIZE // 2
+        c = px(self.SIZE) // 2
         fill = theme.blend(p["accent"], self._bg, 0.30 if self._hover else 0.15)
         aa_circle(self, c, c, c - 1, fill=fill, under=self._bg)
         self.create_text(c, c, text="i", fill=p["accent"], font=self._font)
@@ -941,10 +957,11 @@ class FormGrid(tk.Frame):
 # =====================================================================
 class Slider(tk.Canvas):
     """Thanh trượt 0..100 tự vẽ (track mảnh + núm tròn). on_change(int) gọi khi kéo / bấm."""
+    HEIGHT, MARGIN, TRACK_R, KNOB_R = 24, 8, 3, 9
 
     def __init__(self, parent, value=50, on_change=None, width=260, bg=None):
         self._bg = bg or _bg_of(parent)
-        super().__init__(parent, width=width, height=24, bg=self._bg, highlightthickness=0, bd=0, cursor="hand2")
+        super().__init__(parent, width=px(width), height=px(self.HEIGHT), bg=self._bg, highlightthickness=0, bd=0, cursor="hand2")
         self.value = max(0, min(100, int(value)))
         self.on_change = on_change
         self.bind("<Button-1>", self._on_drag)
@@ -953,8 +970,9 @@ class Slider(tk.Canvas):
         self._draw()
 
     def _on_drag(self, e):
-        w = max(1, int(self.winfo_width()) - 16)
-        v = int(round(max(0, min(1, (e.x - 8) / w)) * 100))
+        margin = px(self.MARGIN)
+        w = max(1, int(self.winfo_width()) - 2 * margin)
+        v = int(round(max(0, min(1, (e.x - margin) / w)) * 100))
         if v != self.value:
             self.value = v
             self._draw()
@@ -969,12 +987,13 @@ class Slider(tk.Canvas):
         p = theme.palette()
         self.delete("all")
         w = max(20, int(self.winfo_width() or self.cget("width")))
-        x0, x1, cy = 8, w - 8, 12
+        margin, track, knob = px(self.MARGIN), px(self.TRACK_R), px(self.KNOB_R)
+        x0, x1, cy = margin, w - margin, px(self.HEIGHT) // 2
         xf = x0 + (x1 - x0) * self.value / 100
-        rounded_rect(self, x0, cy - 3, x1, cy + 3, 3, fill=p["border"])
-        if xf > x0 + 3:
-            rounded_rect(self, x0, cy - 3, xf, cy + 3, 3, fill=p["accent"], under=p["border"])
-        rounded_rect(self, xf - 9, cy - 9, xf + 9, cy + 9, 9, fill=p["surface"], outline=p["accent"], width=2)
+        rounded_rect(self, x0, cy - track, x1, cy + track, track, fill=p["border"])
+        if xf > x0 + track:
+            rounded_rect(self, x0, cy - track, xf, cy + track, track, fill=p["accent"], under=p["border"])
+        rounded_rect(self, xf - knob, cy - knob, xf + knob, cy + knob, knob, fill=p["surface"], outline=p["accent"], width=px(2))
 
 
 class NavItem(tk.Canvas):
@@ -982,6 +1001,7 @@ class NavItem(tk.Canvas):
 
     def __init__(self, parent, text, command, width=196, height=36, bg=None):
         self._bg = bg or _bg_of(parent)
+        width, height = px(width), px(height)
         super().__init__(parent, width=width, height=height, bg=self._bg, highlightthickness=0, bd=0, cursor="hand2")
         self.text = text
         self.command = command
@@ -991,7 +1011,14 @@ class NavItem(tk.Canvas):
         self.bind("<Enter>", lambda e: self._set_hover(True))
         self.bind("<Leave>", lambda e: self._set_hover(False))
         self.bind("<Button-1>", lambda e: self.command())
+        # Thanh bên hẹp hơn dự kiến (vd hiện thêm thanh cuộn ở màn phóng to) → vẽ theo bề rộng thật, nền chọn không bị cắt
+        self.bind("<Configure>", self._on_resize)
         self._draw()
+
+    def _on_resize(self, event):
+        if event.width > 1 and event.width != self._wd:
+            self._wd = event.width
+            self._draw()
 
     def _set_hover(self, v):
         self._hover = v
@@ -1006,12 +1033,12 @@ class NavItem(tk.Canvas):
         self.delete("all")
         if self.selected:
             sel_bg = theme.tint("accent", 0.14, on="bg")
-            rounded_rect(self, 2, 2, self._wd - 2, self._ht - 2, theme.RADIUS_M, fill=sel_bg)
-            rounded_rect(self, 6, 10, 10, self._ht - 10, 2, fill=p["accent"], under=sel_bg)
+            rounded_rect(self, 2, 2, self._wd - 2, self._ht - 2, px(theme.RADIUS_M), fill=sel_bg)
+            rounded_rect(self, px(6), px(10), px(10), self._ht - px(10), px(2), fill=p["accent"], under=sel_bg)
         elif self._hover:
-            rounded_rect(self, 2, 2, self._wd - 2, self._ht - 2, theme.RADIUS_M, fill=theme.blend(p["border"], p["bg"], 0.5), outline="")
+            rounded_rect(self, 2, 2, self._wd - 2, self._ht - 2, px(theme.RADIUS_M), fill=theme.blend(p["border"], p["bg"], 0.5), outline="")
         nav_font = theme.font(self, 10, "bold" if self.selected else "normal")
-        self.create_text(18, self._ht / 2 - theme.text_dy(self, nav_font), text=self.text, anchor="w",
+        self.create_text(px(18), self._ht / 2 - theme.text_dy(self, nav_font), text=self.text, anchor="w",
                          font=nav_font,
                          fill=p["accent"] if self.selected else p["text"])
 
@@ -1143,6 +1170,86 @@ class ScrollFrame(tk.Frame):
         self.canvas.yview_moveto(0)
 
 
+class _TallBody(tk.Frame):
+    """Khung cuộn cho hộp thoại cao hơn màn hình (vd màn hình 1080p để tỉ lệ 150%): không để mất hàng nút cuối."""
+
+    def __init__(self, win, body):
+        super().__init__(win, bg=body.cget("bg"))
+        self.canvas = tk.Canvas(self, bg=body.cget("bg"), highlightthickness=0, bd=0, yscrollincrement=px(20))
+        self.vsb = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.vsb.set)
+        self.vsb.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        body.pack_forget()
+        self.pack(fill="both", expand=True)
+        self._item = self.canvas.create_window((0, 0), window=body, anchor="nw")
+        body.lift()      # body tạo trước canvas nên đang nằm dưới
+        self._body_bind = body.bind("<Configure>", self._on_body_resized, add="+")
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._item, width=e.width))
+        # Gắn vào cửa sổ: lăn chuột ở bất kỳ đâu trong hộp thoại cũng cuộn
+        win.bind("<MouseWheel>", self._on_wheel)
+
+    def _on_body_resized(self, _event):
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _on_wheel(self, event):
+        self.canvas.yview_scroll(-3 if event.delta > 0 else 3, "units")
+
+    def release(self, body):
+        """Trả `body` về nằm thẳng trong cửa sổ (nội dung đã ngắn lại, vừa màn hình)."""
+        self.master.unbind("<MouseWheel>")
+        body.unbind("<Configure>", self._body_bind)
+        self.canvas.delete(self._item)
+        self.destroy()
+        body.pack(fill="both", expand=True)
+
+
+TITLE_BAR_H = 40      # thanh tiêu đề + viền cửa sổ, theo màn hình 100%
+
+
+def fit_window(win, body, min_width=0, center=False):
+    """
+    Co giãn cửa sổ theo nội dung `body`. Cao quá màn hình thì chỉ cao bằng màn hình và cho cuộn.
+    center=False: giữ nguyên vị trí cửa sổ.
+    """
+    win.update_idletasks()
+    w, h = max(body.winfo_reqwidth(), min_width), body.winfo_reqheight()
+    sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+    anchor = (sw // 2, sh // 2) if center else (win.winfo_x() + w // 2, win.winfo_y() + px(20))
+    _left, top, _right, bottom = get_monitor_work_area(*anchor)
+    max_h = bottom - top - px(TITLE_BAR_H)
+
+    scroller = getattr(win, "tall_body", None)
+    if scroller is not None and not scroller.winfo_exists():
+        scroller = win.tall_body = None      # nội dung vừa được dựng lại từ đầu
+    if h > max_h:
+        if scroller is None:
+            scroller = win.tall_body = _TallBody(win, body)
+        w, h = w + scroller.vsb.winfo_reqwidth(), max_h
+    elif scroller is not None:
+        scroller.release(body)
+        win.tall_body = None
+
+    if center:
+        win.geometry(f"{w}x{h}+{(sw - w) // 2}+{max(top, (sh - h) // 2 - px(20))}")
+    elif win.winfo_y() + h > bottom - px(TITLE_BAR_H) and win.winfo_viewable():
+        # Vừa dài thêm mà tràn khỏi đáy màn hình → kéo lên cho đủ chỗ
+        win.geometry(f"{w}x{h}+{win.winfo_x()}+{max(top, bottom - h - px(TITLE_BAR_H))}")
+    else:
+        win.geometry(f"{w}x{h}")
+
+
+def drop_body(win, body):
+    """Hủy nội dung cũ trước khi dựng lại (kèm khung cuộn nếu có)."""
+    scroller = getattr(win, "tall_body", None)
+    if scroller is not None:
+        win.unbind("<MouseWheel>")
+        scroller.destroy()
+        win.tall_body = None
+    if body is not None:
+        body.destroy()
+
+
 # =====================================================================
 # Khuôn hộp thoại chung
 # =====================================================================
@@ -1202,22 +1309,14 @@ class ThemedDialog(tk.Toplevel):
     # ---- dựng / hiện ----
     def _build_all(self):
         p = theme.palette()
-        if self.body is not None:
-            self.body.destroy()
+        drop_body(self, self.body)
         self.configure(bg=p["surface"])
         self.body = tk.Frame(self, bg=p["surface"], padx=self.PAD_X, pady=self.PAD_Y)
         self.body.pack(fill="both", expand=True)
         self.build(self.body)
 
     def _fit(self, center=False):
-        self.update_idletasks()
-        w = max(self.winfo_reqwidth(), self._min_width or 0)
-        h = self.winfo_reqheight()
-        if center:
-            sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-            self.geometry(f"{w}x{h}+{(sw - w) // 2}+{max(0, (sh - h) // 2 - 20)}")
-        else:
-            self.geometry(f"{w}x{h}")
+        fit_window(self, self.body, px(self._min_width or 0), center)
 
     def refit(self):
         """Gọi khi nội dung đổi kích thước (thêm / bớt dòng) — giữ nguyên vị trí cửa sổ."""
@@ -1264,12 +1363,12 @@ class ThemedDialog(tk.Toplevel):
         try:
             state = self.get_state()
         except Exception:
-            pass
+            log_exception_throttled(source="DialogState")
         self._build_all()
         try:
             self.set_state(state)
         except Exception:
-            pass
+            log_exception_throttled(source="DialogState")
         self.refit()
         theme.apply_window_chrome(self)
 

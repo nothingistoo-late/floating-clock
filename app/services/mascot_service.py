@@ -5,12 +5,14 @@ import os
 import random
 import tkinter as tk
 from datetime import datetime
+from fractions import Fraction
 from app.config import APP_DIR, BUNDLE_DIR
+from app.ui import dpi
 
 
 class MascotManager:
     """Quản lý thú cưng Pixel Art đồng hành trên đồng hồ nổi"""
-    
+
     MEOW_DIALOGUES = [
         "Meow! Cố lên sen ơi! ( =^･ω･^= )",
         "Meow! Làm việc chăm chỉ rồi lãnh lương nào! ฅ^•ﻌ•^ฅ",
@@ -23,6 +25,8 @@ class MascotManager:
     def __init__(self, root, config):
         self.root = root
         self.config = config
+        # Màn hình phóng to: phóng ảnh theo tỉ lệ gần nhất có mẫu số nhỏ (125% = 5/4) để giữ nét pixel vuông vức
+        self._zoom = Fraction(dpi.scale()).limit_denominator(4)
         dir_candidates = [
             os.path.join(BUNDLE_DIR, "app", "assets", "mascot"),
             os.path.join(APP_DIR, "app", "assets", "mascot"),
@@ -42,6 +46,12 @@ class MascotManager:
         self.last_frame_time = 0.0
         self._load_sprites()
 
+    def _load_image(self, path):
+        image = tk.PhotoImage(file=path, master=self.root)
+        if self._zoom == 1:
+            return image
+        return image.zoom(self._zoom.numerator).subsample(self._zoom.denominator)
+
     def _load_sprites(self):
         """Nạp các file PNG animation vào bộ nhớ PhotoImage (tự động nhận diện số frame)"""
         for state in ["idle", "work", "leaving", "sleep"]:
@@ -51,7 +61,7 @@ class MascotManager:
                 fpath = os.path.join(self.mascot_dir, f"cat_{state}_{i}.png")
                 if os.path.exists(fpath):
                     try:
-                        img = tk.PhotoImage(file=fpath, master=self.root)
+                        img = self._load_image(fpath)
                         self.frames[state].append(img)
                         i += 1
                     except Exception:
@@ -63,7 +73,7 @@ class MascotManager:
                 fallback_path = os.path.join(self.mascot_dir, f"cat_{state}.png")
                 if os.path.exists(fallback_path):
                     try:
-                        self.frames[state].append(tk.PhotoImage(file=fallback_path, master=self.root))
+                        self.frames[state].append(self._load_image(fallback_path))
                     except Exception:
                         pass
 
@@ -140,7 +150,7 @@ class MascotManager:
             return None
 
         # Chuyển trạng thái tức thì khi đổi ngữ cảnh hoặc được click
-        if getattr(self, "current_state", None) != state:
+        if self.current_state != state:
             self.current_state = state
             self.current_frame_idx = 0
             self.last_frame_time = now_ts
@@ -154,6 +164,11 @@ class MascotManager:
 
         idx = self.current_frame_idx % len(frames_list)
         return frames_list[idx]
+
+    def ms_to_next_frame(self, now_ts):
+        """Bao nhiêu mili giây nữa tới lượt đổi khung hình."""
+        interval = self.intervals.get(self.current_state, 0.2)
+        return max(0.0, (self.last_frame_time + interval - now_ts) * 1000)
 
     def get_random_meow(self):
         """Lấy câu thoại tương tác ngẫu nhiên khi click vào bé mèo"""

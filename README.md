@@ -14,7 +14,9 @@ Tải bản mới nhất tại trang [**Releases**](https://github.com/nothingis
 | `FloatingClock_Setup_vX.Y.Z.exe` | **Bộ cài đặt (khuyên dùng)**: tạo shortcut, tuỳ chọn khởi động cùng Windows, gỡ cài đặt sạch sẽ. |
 | `FloatingClock_Portable_vX.Y.Z.zip` | **Bản portable**: giải nén ra là chạy, không cần cài. Giữ nguyên thư mục `app\bin` cạnh file exe (chứa `mpv.exe` cho tính năng YouTube). |
 
-App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (có thể tắt trong Bảng điều khiển), hoặc kiểm tra thủ công qua menu chuột phải → **🔄 Kiểm tra bản cập nhật...**
+App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (có thể tắt trong Bảng điều khiển), hoặc kiểm tra thủ công qua menu chuột phải → **Trợ giúp → Kiểm tra bản cập nhật...**
+
+Lần đầu mở app sẽ hỏi bạn dùng nhóm tính năng nào (tiền lương, hẹn giờ & tập trung, thời tiết, YouTube). Nhóm không chọn được ẩn khỏi menu, Bảng điều khiển và đồng hồ; bật lại lúc nào cũng được trong **Bảng điều khiển → Hệ thống & dữ liệu**, dữ liệu vẫn giữ nguyên.
 
 ---
 
@@ -105,13 +107,18 @@ App tự kiểm tra bản cập nhật mới trên GitHub khi khởi động (c�
     - **🔍 Mini Mode (`M`)**: thu gọn dạng capsule, chỉ hiện số giờ.
     - **🌈 Màu động theo thời gian (`D`)**: màu số giờ đổi theo thời gian còn lại đến giờ tan làm — 🔴 > 6 tiếng, 🟠 > 3 tiếng, 🟡 ≥ 2 tiếng, 🟢 ≥ 1 tiếng, ⚪ < 1 tiếng (Chủ nhật / ngày lễ dùng màu chữ cố định).
     - **🧲 Tự làm mờ khi rời chuột (`H`)**, **🖱️ Xuyên chuột (`F8`)**, khoá vị trí, màu số giờ, độ trong suốt, cỡ chữ, đưa nhanh về vị trí.
-    - **🚀 Khởi động cùng Windows**: bật/tắt trong menu chuột phải.
-    - **Giao diện Sáng / Tối**: mặc định Sáng mềm, có chế độ tối Than chì. Chuyển trong menu chuột phải ("Chuyển sang giao diện tối/sáng") hoặc Bảng điều khiển → Giao diện & AI; mọi cửa sổ đổi màu ngay.
-    - **Phong cách**: font **Be Vietnam Pro** (gói kèm app, giấy phép OFL), bo góc mềm, không dùng emoji. Bảng điều khiển có thanh điều hướng bên trái; menu chuột phải gọn với các nhóm Chế độ · Tiện ích · Hiển thị · Hệ thống.
+    - **🚀 Khởi động cùng Windows**: bật/tắt trong menu chuột phải → Hệ thống.
+    - **🔔 Biểu tượng ở khay hệ thống** (cạnh đồng hồ Windows): bấm để gọi đồng hồ ra trước mặt; bấm chuột phải để hiện đồng hồ, tắt xuyên chuột, mở Bảng điều khiển hoặc thoát. Cứu cánh khi đồng hồ lạc mất hay đang xuyên chuột.
+    - **💬 Thông báo Windows** (mặc định tắt): gửi kèm nhắc nhở thành thông báo Windows để xem lại trong Trung tâm thông báo. Khi bật Không làm phiền hoặc chơi game toàn màn hình, Windows không hiện thông báo ra mà chỉ cất vào đó.
+    - **🖥️ Màn hình độ phân giải cao**: chữ và cửa sổ tự phóng theo tỉ lệ hiển thị của Windows (125%, 150%...) nên vẫn sắc nét.
+    - **📦 Chuyển sang máy khác**: xuất / nhập cài đặt bằng 1 file trong Bảng điều khiển → Hệ thống & dữ liệu. File có mức lương của bạn, không có API key và key Pro.
+    - **🩺 Báo lỗi**: nút sao chép thông tin lỗi (không có lương hay API key) và mở thư mục dữ liệu, cùng trang đó.
+    - **Giao diện Sáng / Tối**: mặc định Sáng mềm, có chế độ tối Than chì. Chuyển trong menu chuột phải → Hiển thị → Giao diện tối, hoặc Bảng điều khiển → Giao diện & AI; mọi cửa sổ đổi màu ngay.
+    - **Phong cách**: font **Be Vietnam Pro** (gói kèm app, giấy phép OFL), bo góc mềm, không dùng emoji. Bảng điều khiển có thanh điều hướng bên trái; menu chuột phải gọn với các nhóm Chế độ · Tiền lương · Tiện ích · Hiển thị · Floating Clock Pro · Hệ thống · Trợ giúp.
 
 ### 💎 Floating Clock Pro (mua 1 lần, dùng mãi)
 
-App vẫn miễn phí như cũ — Pro chỉ mở thêm các món "có thì sướng". Các tính năng này nằm thành **một nhóm riêng giữa menu chuột phải** (tiêu đề *Floating Clock Pro* màu xanh) — bấm tiêu đề để xem cách mua & dán key.
+App vẫn miễn phí như cũ — Pro chỉ mở thêm các món "có thì sướng". Các tính năng này nằm trong **menu chuột phải → Floating Clock Pro** (dòng chữ đậm màu xanh), cách mua & chỗ dán key cũng ở đó.
 
 18. **💸 Lương của tôi đi đâu?**
     - Bật lên rồi làm việc bình thường: app đếm thời gian dùng từng app / trang web **trong giờ làm** (trừ nghỉ trưa, có tính lúc tăng ca) và quy ra tiền lương — *"Hôm nay công ty trả 108.000đ để fen lướt Facebook"*. Menu chuột phải hiện luôn *"hôm nay lướt mất ..."*.
@@ -134,6 +141,7 @@ App vẫn miễn phí như cũ — Pro chỉ mở thêm các món "có thì sư�
 ## ⌨️ Phím Tắt & Thao Tác Nhanh
 
 > Phím tắt hoạt động khi đồng hồ đang được chọn (focus), riêng `F8` là phím nóng toàn hệ thống.
+> Dưới đây là phím mặc định. Đổi phím ở **Bảng điều khiển → Phím tắt**, app tự báo nếu bị trùng. Phím của nhóm tính năng đang tắt thì không có tác dụng.
 
 | Thao Tác | Chức Năng |
 | :--- | :--- |
@@ -169,7 +177,8 @@ Hoặc nhấp đúp `run_clock.bat` (tự tìm `pythonw` để chạy ẩn, khô
 - Cấu hình lưu tại `clock_config.json`: khi chạy từ mã nguồn thì nằm ngay thư mục dự án (đã gitignore);
   bản exe (cài đặt / portable / Microsoft Store) lưu ở `%LOCALAPPDATA%\FloatingClock\` — config cũ cạnh exe được tự chép sang.
   Xem mẫu: `clock_config.example.json`.
-- Lỗi phát sinh được ghi vào `floating_clock_error.log` (cùng thư mục với config).
+- Lỗi phát sinh được ghi vào `floating_clock_error.log` (cùng thư mục với config), đầy 1 MB thì chuyển sang `floating_clock_error.log.1` rồi ghi file mới.
+- Thử giao diện ở tỉ lệ màn hình khác mà không cần đổi cài đặt Windows: đặt biến môi trường `FLOATING_CLOCK_UI_SCALE` (vd `1.5`) trước khi chạy.
 - API key AI được mã hoá bằng DPAPI của Windows trước khi ghi vào config: chép file sang máy / tài khoản khác thì key không dùng được (cần nhập lại).
 - CI tải yt-dlp / mpv / PyInstaller theo **phiên bản ghim + SHA256**. Cập nhật lên bản mới: `python .github/scripts/update_pins.py`.
 - Đóng gói cho Microsoft Store (MSIX): xem [`packaging/msix/README.md`](packaging/msix/README.md).
@@ -189,13 +198,13 @@ Bộ cài đặt được build bằng **Inno Setup** từ `installer\installer.
 
 ```
 app/
-├── core/       # Logic thuần: lương, ngày lễ, âm lịch, Win32, autostart, logger, bản quyền Pro, heo đất, hồ sơ công sở
-├── services/   # Dịch vụ nền: AI, âm thanh, thời tiết, cập nhật, YouTube, mascot, đếm giờ dùng app, sổ giờ đến / về
-├── ui/         # Cửa sổ chính, menu chuột phải, các hộp thoại
+├── core/       # Logic thuần: lương, ngày lễ, âm lịch, giờ làm, phím tắt, nhóm tính năng, xuất / nhập cài đặt, Win32, logger, bản quyền Pro, heo đất, hồ sơ công sở
+├── services/   # Dịch vụ nền: đếm ngược, bấm giờ, Pomodoro, báo thức, khay hệ thống, AI, âm thanh, thời tiết, cập nhật, YouTube, mascot, đếm giờ dùng app, sổ giờ đến / về
+├── ui/         # Cửa sổ chính (chia theo việc: mặt đồng hồ, vị trí / DPI, nhắc nhở, mèo, cập nhật...), menu chuột phải, các hộp thoại
 ├── assets/     # Icon, sprite mèo, âm thanh
 ├── config.py   # Đọc / ghi cấu hình
 └── messages.py # Toàn bộ câu chữ hiển thị
-tests/          # Kiểm thử tự động: lương, thuế, lịch đi làm, Âm lịch, key Pro, đếm giờ dùng app, heo đất, hồ sơ công sở
+tests/          # Kiểm thử tự động: lương, thuế, lịch đi làm, Âm lịch, hẹn giờ, báo thức, phím tắt, key Pro, đếm giờ dùng app, heo đất, hồ sơ công sở
 tools/          # Công cụ của tác giả (tạo key Pro) — không đóng gói vào app
 ```
 
@@ -207,13 +216,20 @@ Không cần cài thêm thư viện:
 python -m unittest discover -s tests -t . -v
 ```
 
-CI tự chạy bộ test này trước khi build bản phát hành — test hỏng thì không ra bản mới.
+Kiểm tra lỗi mã nguồn bằng [ruff](https://docs.astral.sh/ruff/) (quy tắc ở `pyproject.toml`):
+
+```bash
+pip install ruff
+ruff check .
+```
+
+CI chạy cả hai mỗi lần push / mở pull request (`.github/workflows/ci.yml`) và trước khi build bản phát hành — hỏng thì không ra bản mới.
 
 ---
 
 ## ☕ Ủng hộ tác giả
 
-Menu chuột phải → **Ủng hộ tác giả...** (QR chuyển khoản, Momo, Ko-fi, hoặc tặng sao trên GitHub).
+Menu chuột phải → **Trợ giúp → Ủng hộ tác giả...** (QR chuyển khoản, Momo, Ko-fi, hoặc tặng sao trên GitHub).
 Cấu hình thông tin: `DONATE_INFO` trong `app/constants.py`, ảnh QR đặt tại `app/assets/donate/qr.png`.
 
 ### 🔑 Bán key Pro (dành cho tác giả)

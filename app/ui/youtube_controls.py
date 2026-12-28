@@ -10,6 +10,8 @@ Chỉ lo phần giao diện; mọi hành động gọi ngược về YouTubeOver
 """
 import tkinter as tk
 
+from app.ui.dpi import px
+
 BG = "#11141c"
 FG = "#E2E8F0"
 FG_DIM = "#475569"
@@ -50,7 +52,7 @@ class BarSlider(tk.Canvas):
     """Thanh trượt mảnh vẽ bằng Canvas (đẹp hơn tk.Scale): bấm / kéo để chọn tỉ lệ 0..1."""
 
     def __init__(self, master, on_change=None, on_release=None, width=80, height=14, color=ACCENT, **kw):
-        super().__init__(master, width=width, height=height, bg=BG, highlightthickness=0, bd=0,
+        super().__init__(master, width=px(width), height=px(height), bg=BG, highlightthickness=0, bd=0,
                          cursor="hand2", **kw)
         self.on_change = on_change
         self.on_release = on_release
@@ -72,8 +74,8 @@ class BarSlider(tk.Canvas):
             self._redraw()
 
     def _fraction_at(self, x):
-        w = max(1, self.winfo_width() - 8)
-        return max(0.0, min(1.0, (x - 4) / w))
+        w = max(1, self.winfo_width() - 2 * px(4))
+        return max(0.0, min(1.0, (x - px(4)) / w))
 
     def _on_press(self, event):
         self.dragging = True
@@ -100,22 +102,22 @@ class BarSlider(tk.Canvas):
         w = max(10, self.winfo_width())
         h = max(6, self.winfo_height())
         cy = h // 2
-        x0, x1 = 4, w - 4
+        x0, x1 = px(4), w - px(4)
         xf = x0 + (x1 - x0) * self.fraction
-        self.create_line(x0, cy, x1, cy, fill=TROUGH, width=3, capstyle="round")
+        self.create_line(x0, cy, x1, cy, fill=TROUGH, width=px(3), capstyle="round")
         if xf > x0:
-            self.create_line(x0, cy, xf, cy, fill=self.color, width=3, capstyle="round")
-        r = 5 if self.dragging else 4
+            self.create_line(x0, cy, xf, cy, fill=self.color, width=px(3), capstyle="round")
+        r = px(5 if self.dragging else 4)
         self.create_oval(xf - r, cy - r, xf + r, cy + r, fill=self.color, outline="")
 
 
 class YouTubeControlBar(tk.Frame):
     """Thanh điều khiển dưới video. `overlay` là YouTubeOverlay (cung cấp hành động & menu)."""
 
-    HEIGHT = 30
+    HEIGHT = 30     # theo màn hình 100%
 
     def __init__(self, master, overlay):
-        super().__init__(master, bg=BG, height=self.HEIGHT)
+        super().__init__(master, bg=BG, height=px(self.HEIGHT))
         self.pack_propagate(False)
         self.overlay = overlay
         self._seek_preview = None   # giây đang kéo tới (hiện ở ô thời gian khi kéo thanh tua)

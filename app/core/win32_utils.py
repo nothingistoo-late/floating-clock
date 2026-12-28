@@ -12,9 +12,9 @@ from app.constants import (
     WS_EX_APPWINDOW,
     SWP_CLICKTHROUGH_REFRESH,
     MOD_NOREPEAT,
-    VK_F8,
 )
 
+from app.core.logger import log_exception_throttled
 user32 = ctypes.windll.user32
 
 # SetWindowPos HWND insert-after
@@ -141,6 +141,7 @@ def set_click_through(hwnd, enable=True):
         got = _get_exstyle(top_hwnd)
         return bool(got & WS_EX_TRANSPARENT) == bool(enable)
     except Exception:
+        log_exception_throttled(source="ClickThrough")
         return False
 
 
@@ -155,66 +156,56 @@ def is_click_through_active(hwnd):
 
 class GlobalHotkeyManager:
     """
-    Quản lý phím tắt toàn hệ thống (Global Hotkey) bằng Windows API RegisterHotKey.
-    Đảm bảo phím F8 (hoặc các phím tắt khác) hoạt động ngay cả khi cửa sổ đang ở chế độ
-    xuyên chuột và không có focus bàn phím.
+    Phím tắt toàn hệ thống (RegisterHotKey), dùng được cả khi đồng hồ đang xuyên chuột và không có focus bàn phím.
+    Chạy ở luồng riêng có vòng lặp tin nhắn; `on_pressed` được gọi TỪ LUỒNG ĐÓ nên phải tự đẩy về luồng Tk.
+    :param key: "F1".."F24"; rỗng = không đăng ký phím nào
     """
-    HOTKEY_ID_F8 = 1088
+    HOTKEY_ID = 1088
+    WM_HOTKEY, WM_QUIT, WM_USER = 0x0312, 0x0012, 0x0400
+    VK_F1 = 0x70
 
-    def __init__(self, on_f8_pressed=None):
-        self.on_f8_pressed = on_f8_pressed
+    def __init__(self, key, on_pressed):
+        self.key = key
+        self.on_pressed = on_pressed
+        self.registered = False
         self._thread = None
         self._thread_id = None
-        self._running = False
-        self.f8_registered = False
 
     def start(self):
-        if self._running:
+        if not self.key or (self._thread is not None and self._thread.is_alive()):
             return
-        self._running = True
-        self._thread = threading.Thread(target=self._hotkey_loop, daemon=True)
+        ready = threading.Event()
+        self._thread = threading.Thread(target=self._loop, args=(ready,), name="GlobalHotkey", daemon=True)
         self._thread.start()
+        # Chờ luồng có hàng đợi tin nhắn (vài mili giây), không thì stop() ngay sau đó gửi WM_QUIT vào chỗ trống
+        ready.wait(1.0)
 
-    def _hotkey_loop(self):
-        self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
-        # Register F8 without modifiers, with MOD_NOREPEAT to avoid repeat key spam
-        registered = user32.RegisterHotKey(None, self.HOTKEY_ID_F8, MOD_NOREPEAT, VK_F8)
-        if not registered:
-            # Fallback without MOD_NOREPEAT for older Windows versions
-            registered = user32.RegisterHotKey(None, self.HOTKEY_ID_F8, 0, VK_F8)
-        self.f8_registered = bool(registered)
-
+    def _loop(self, ready):
         msg = wintypes.MSG()
-        while self._running:
-            # GetMessage blocks until a message arrives
-            ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
-            if ret <= 0:
-                break
-            if msg.message == 0x0312:  # WM_HOTKEY
-                if msg.wParam == self.HOTKEY_ID_F8:
-                    if self.on_f8_pressed:
-                        try:
-                            self.on_f8_pressed()
-                        except Exception:
-                            pass
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
+        user32.PeekMessageW(ctypes.byref(msg), None, self.WM_USER, self.WM_USER, 0)   # tạo hàng đợi tin nhắn
+        self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
+        vk = self.VK_F1 + int(self.key[1:]) - 1
+        self.registered = bool(user32.RegisterHotKey(None, self.HOTKEY_ID, MOD_NOREPEAT, vk))
+        ready.set()
+        # GetMessage chờ tới khi có tin nhắn; trả 0 khi nhận WM_QUIT
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == self.WM_HOTKEY and msg.wParam == self.HOTKEY_ID:
+                self.on_pressed()
+        user32.UnregisterHotKey(None, self.HOTKEY_ID)
+        self.registered = False
 
-        user32.UnregisterHotKey(None, self.HOTKEY_ID_F8)
-        self.f8_registered = False
+    def stop(self, timeout=0.05):
+        if self._thread is not None and self._thread.is_alive():
+            user32.PostThreadMessageW(self._thread_id, self.WM_QUIT, 0, 0)
+            self._thread.join(timeout)
+        self._thread = None
 
-    def stop(self):
-        self._running = False
-        if self._thread_id:
-            try:
-                user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)  # WM_QUIT
-            except Exception:
-                pass
-        if self._thread and self._thread.is_alive():
-            try:
-                self._thread.join(timeout=0.05)
-            except Exception:
-                pass
+    def rebind(self, key):
+        """Đổi sang phím khác (phải chờ luồng cũ nhả phím rồi mới đăng ký lại)."""
+        if key != self.key:
+            self.stop(timeout=1.0)
+            self.key = key
+            self.start()
 
 
 def activate_existing_floating_clock():

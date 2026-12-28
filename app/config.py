@@ -243,6 +243,16 @@ DEFAULT_CONFIG = {
     "profile": {"badges": {}},
     # Ghi giờ đến / về (giờ dùng máy đầu & cuối mỗi ngày) cho Hồ sơ công sở — chỉ lưu trên máy
     "work_journal": {"enabled": True},
+    # Nhóm tính năng đang dùng {mã nhóm: bool}, thiếu = bật (xem app/core/features.py)
+    "features": {},
+    # Phím tắt đã đổi {mã thao tác: phím}, chỉ ghi phím khác mặc định (xem app/core/shortcuts.py)
+    "shortcuts": {},
+    # Biểu tượng ở khay hệ thống (cạnh đồng hồ Windows)
+    "tray_icon": True,
+    # Gửi kèm thông báo Windows khi tới giờ (báo thức, hết giờ, Pomodoro, tan làm); cần tray_icon
+    "windows_notify": False,
+    # Đã qua màn hình chào lần đầu mở app
+    "onboarded": False,
 }
 
 
@@ -307,8 +317,15 @@ def decrypt_secrets_after_load(cfg):
             try:
                 sec[field] = secret_store.unprotect(protected)
             except Exception:
+                _log_problem("DecryptSecret")
                 sec[field] = ""
     return needs_resave
+
+
+def _log_problem(source):
+    """Ghi lỗi đang xử lý. Import muộn vì logger cần DATA_DIR của chính module này."""
+    from app.core.logger import log_exception_throttled
+    log_exception_throttled(source=source)
 
 
 def load_config():
@@ -321,6 +338,8 @@ def load_config():
                 data = json.load(f)
             if isinstance(data, dict):
                 cfg = deep_merge(cfg, data)
+                # Người dùng cũ nâng cấp lên: không hiện màn hình chào nữa
+                cfg["onboarded"] = data.get("onboarded", True)
                 # Nâng cấp lễ mặc định kiểu cũ (Tết ghi cứng 17/2/2026...) sang lễ Âm lịch tự tính
                 cfg["holidays"], _ = migrate_legacy_holidays(cfg.get("holidays"), HOLIDAYS_DATA)
                 # Config đời trước chưa có Lịch đi làm: suy ra từ số công cũ (> 22 công = có làm thứ 7)
@@ -339,6 +358,7 @@ def load_config():
         except Exception:
             # File hỏng (JSON lỗi, sai encoding...) → giữ lại bản sao để người dùng khôi phục,
             # tránh lần save kế tiếp ghi đè mất hết cấu hình cũ.
+            _log_problem("LoadConfig")
             _backup_broken_config()
     return cfg
 
@@ -349,7 +369,7 @@ def _backup_broken_config():
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         os.replace(CONFIG_FILE, f"{CONFIG_FILE}.broken-{stamp}.bak")
     except Exception:
-        pass
+        _log_problem("BackupBrokenConfig")
 
 
 def save_config(config_dict):
@@ -372,4 +392,5 @@ def save_config(config_dict):
                 json.dump(config_dict, f, indent=4, ensure_ascii=False)
             return True
         except Exception:
+            _log_problem("SaveConfig")      # ổ đĩa đầy, bị khóa ghi...: người dùng mất cài đặt mà không hay biết
             return False

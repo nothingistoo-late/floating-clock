@@ -116,7 +116,7 @@ def cmd_sign(args):
         else:
             print("Lưu ý: app chưa có UPDATE_PUBLIC_KEY_HEX → các bản cài từ bản này chưa tự cập nhật được.")
     except UpdateSignatureError as e:
-        raise SystemExit(f"Manifest vừa ký KHÔNG khớp khóa công khai trong app ({e}) — kiểm tra lại {ENV_KEY}.")
+        raise SystemExit(f"Manifest vừa ký KHÔNG khớp khóa công khai trong app ({e}) — kiểm tra lại {ENV_KEY}.") from None
     out = args.out or os.path.join(os.path.dirname(args.setup), update_signature.MANIFEST_NAME)
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(raw + "\n")
@@ -129,7 +129,7 @@ def cmd_verify(args):
     try:
         m = parse_and_verify_manifest(raw)
     except UpdateSignatureError as e:
-        raise SystemExit(f"KHÔNG hợp lệ: {e}")
+        raise SystemExit(f"KHÔNG hợp lệ: {e}") from None
     if args.setup:
         if os.path.basename(args.setup) != m["file"]:
             raise SystemExit(f"Tên file không khớp: manifest ghi {m['file']}")

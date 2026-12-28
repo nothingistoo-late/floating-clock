@@ -13,6 +13,7 @@ import webbrowser
 from app.config import BUNDLE_DIR
 from app.constants import DONATE_INFO, GITHUB_REPO_URL
 from app.messages import DONATE_TEXTS
+from app.ui.dpi import px
 from app.ui.widgets import RoundedButton, ThemedDialog, header, label
 
 QR_PATH = os.path.join(BUNDLE_DIR, "app", "assets", "donate", "qr.png")
@@ -53,7 +54,7 @@ def load_qr_image(master, max_size=QR_MAX_SIZE):
         return None
     try:
         img = tk.PhotoImage(master=master, file=QR_PATH)
-        zoom, sub = _scale_ratio(max(img.width(), img.height()), max_size)
+        zoom, sub = _scale_ratio(max(img.width(), img.height()), px(max_size))
         if zoom > 1:
             img = img.zoom(zoom, zoom)
         return img.subsample(sub, sub) if sub > 1 else img

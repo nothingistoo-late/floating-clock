@@ -9,7 +9,7 @@ from tkinter import messagebox
 import traceback
 
 from app.config import APP_DIR
-from app.core.logger import LOG_FILE, log_error  # noqa: F401 (giữ tương thích import cũ)
+from app.core.logger import log_error, log_exception_throttled
 
 
 def handle_uncaught_exception(exc_type, exc_val, exc_tb):
@@ -46,6 +46,7 @@ else:
 
 from app.core.autostart import repair_autostart_if_needed
 from app.core.win32_utils import ShowClockRequest, SingleInstanceMutex, activate_existing_floating_clock
+from app.ui import dpi
 from app.ui.main_window import FloatingClock
 
 
@@ -75,7 +76,8 @@ def main():
                 messagebox.showinfo(
                     "Floating Clock",
                     "Floating Clock đang chạy rồi.\n"
-                    "Nếu không thấy đồng hồ: mở Task Manager tắt pythonw/FloatingClock rồi mở lại.",
+                    "Nếu không thấy đồng hồ: bấm vào biểu tượng Floating Clock ở khay hệ thống (cạnh đồng hồ Windows), "
+                    "hoặc mở Task Manager tắt pythonw/FloatingClock rồi mở lại.",
                 )
             except Exception:
                 pass
@@ -85,11 +87,13 @@ def main():
     try:
         repair_autostart_if_needed()
     except Exception:
-        pass
+        log_exception_throttled(source="AutostartRepair")
 
     try:
+        dpi.enable()        # phải trước khi tạo cửa sổ đầu tiên
         root = tk.Tk()
         root.withdraw()
+        dpi.setup(root)
         root.title("Top Floating Multi-Clock")
 
         def _on_tk_exception(exc_type, exc_val, exc_tb):
@@ -98,7 +102,7 @@ def main():
 
         root.report_callback_exception = _on_tk_exception
 
-        app = FloatingClock(root)
+        _app = FloatingClock(root)      # giữ tham chiếu tới hết vòng lặp
         root.deiconify()
         root.mainloop()
     except Exception:

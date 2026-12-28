@@ -493,8 +493,8 @@ ALERT_MESSAGES = {
 
     # Pomodoro
     "pomo_work_complete_title": "Pomodoro — đến giờ nghỉ",
-    "pomo_short_break_body": "Xong một phiên tập trung! Nghỉ ngắn 5 phút thư giãn nhé (￣▽￣)ノ",
-    "pomo_long_break_body": "Xong phiên #{cycle}! Đến lúc nghỉ dài 15 phút rồi ( ˘▽˘)っ",
+    "pomo_short_break_body": "Xong một phiên tập trung! Nghỉ ngắn {minutes} phút thư giãn nhé (￣▽￣)ノ",
+    "pomo_long_break_body": "Xong phiên #{cycle}! Đến lúc nghỉ dài {minutes} phút rồi ( ˘▽˘)っ",
     "pomo_break_complete_title": "Pomodoro — vào việc thôi",
     "pomo_break_complete_body": "Hết giờ nghỉ rồi! Sẵn sàng cho phiên tập trung tiếp theo chưa? (ง •̀_•́)ง",
 
@@ -768,30 +768,30 @@ PROFILE_TEXTS = {
 TIP_PREFIX = "Mẹo: "
 TIPS = {
     # --- Mẹo ngữ cảnh: vừa dùng tới tính năng nào thì nhắc mẹo của tính năng đó ---
-    "click_through": "Đang bật xuyên chuột nên bấm vào đồng hồ sẽ không ăn. Nhấn F8 để tắt nha (•̀ᴗ•́)و",
-    "mini_mode": "Đang thu nhỏ: nhấn M (hoặc chuột phải → Hiển thị → Thu nhỏ) để hiện đầy đủ trở lại (・∀・)",
-    "mode_pomodoro": "Bấm đúp vào đồng hồ hoặc nhấn Space để bắt đầu / tạm dừng. "
+    "click_through": "Đang bật xuyên chuột nên bấm vào đồng hồ sẽ không ăn. Nhấn {key_click_through} để tắt nha (•̀ᴗ•́)و",
+    "mini_mode": "Đang thu nhỏ: nhấn {key_mini_mode} (hoặc chuột phải → Hiển thị → Thu nhỏ) để hiện đầy đủ trở lại (・∀・)",
+    "mode_pomodoro": "Bấm đúp vào đồng hồ hoặc nhấn {key_start_pause} để bắt đầu / tạm dừng. "
                      "Đổi số phút ở Bảng điều khiển → Pomodoro (｡•̀ᴗ-)",
-    "mode_timer": "Bấm đúp hoặc nhấn Space để chạy / dừng đếm ngược. "
+    "mode_timer": "Bấm đúp hoặc nhấn {key_start_pause} để chạy / dừng đếm ngược. "
                   "Chuột phải → Chế độ → Đếm ngược nhanh có sẵn từ 1 phút tới 1 giờ (・ω・)b",
-    "mode_stopwatch": "Bấm đúp hoặc nhấn Space để bấm giờ / dừng. Ghi vòng ở Bảng điều khiển → Bấm giờ ( •̀ ω •́ )",
+    "mode_stopwatch": "Bấm đúp hoặc nhấn {key_start_pause} để bấm giờ / dừng. Ghi vòng ở Bảng điều khiển → Bấm giờ ( •̀ ω •́ )",
     "mode_target": "Đang đếm ngược tới giờ tan làm. Sửa giờ làm ở Bảng điều khiển → Giờ làm & tan làm (ง'̀-'́)ง",
     "ot_button": "Qua giờ tan làm rồi! Còn ở lại làm thêm thì bấm \"Bắt đầu tăng ca\" để lương đếm tiếp nha (ﾟ▽ﾟ)/",
-    "salary_on": "Bấm đúp vào dòng tiền lương để xem thống kê. Có người ngó thì nhấn S để che số tiền (¬‿¬)",
+    "salary_on": "Bấm đúp vào dòng tiền lương để xem thống kê. Có người ngó thì nhấn {key_hide_salary} để che số tiền (¬‿¬)",
     "youtube": "Giữ chuột trên đồng hồ vài giây để hiện video, rê chuột ra là video tự tạm dừng (っ˘ω˘ς)",
-    "focus_sound": "Nhấn F9 để bật / tắt nhanh âm thanh tập trung. Đổi tiếng mưa, quán cà phê... ở chuột phải → Tiện ích (￣ー￣)ゞ",
+    "focus_sound": "Nhấn {key_focus_sound} để bật / tắt nhanh âm thanh tập trung. Đổi tiếng mưa, quán cà phê... ở chuột phải → Tiện ích (￣ー￣)ゞ",
     "alarm_on": "Báo thức chỉ kêu khi app đang chạy. Lúc chuông kêu có nút \"Báo lại 5 phút\" để ngủ nướng thêm xíu (=^･ω･^=)",
 
     # --- Mẹo chung: nhắc dần dần, cách nhau một lúc ---
     "menu": "Chuột phải vào đồng hồ để mở menu, mọi tính năng đều nằm trong đó (◕‿◕)",
     "drag": "Kéo đồng hồ đi đâu cũng được. Muốn cố định thì chuột phải → Hệ thống → Khoá vị trí (๑•̀ㅂ•́)و",
-    "f2_modes": "Bấm vào đồng hồ rồi nhấn F2 để đổi nhanh: Đồng hồ, Tan làm, Đếm ngược, Bấm giờ, Pomodoro ( ´ ▽ ` )ﾉ",
-    "f8_click_through": "Đồng hồ che mất chỗ cần bấm? Nhấn F8 để chuột xuyên qua đồng hồ, nhấn F8 lần nữa để tắt (・ω<)",
-    "auto_hide": "Nhấn H để đồng hồ tự mờ đi khi chuột rời khỏi, đỡ vướng mắt (ᵔᴥᵔ)",
-    "cat_click": "Bấm vào tui để nghe meo meo nè. Nhấn P để ẩn / hiện tui (=^‥^=)",
+    "f2_modes": "Bấm vào đồng hồ rồi nhấn {key_next_mode} để đổi nhanh giữa các chế độ: Đồng hồ, Tan làm, Đếm ngược... ( ´ ▽ ` )ﾉ",
+    "f8_click_through": "Đồng hồ che mất chỗ cần bấm? Nhấn {key_click_through} để chuột xuyên qua đồng hồ, nhấn lần nữa để tắt (・ω<)",
+    "auto_hide": "Nhấn {key_auto_hide} để đồng hồ tự mờ đi khi chuột rời khỏi, đỡ vướng mắt (ᵔᴥᵔ)",
+    "cat_click": "Bấm vào tui để nghe meo meo nè. Nhấn {key_mascot} để ẩn / hiện tui (=^‥^=)",
     "quote_click": "Bấm vào câu động viên để đổi câu khác (ﾉ´ヮ`)ﾉ",
-    "focus_task": "Nhấn T để ghi việc quan trọng nhất hôm nay ngay trên đồng hồ (ง •̀_•́)ง",
-    "help_page": "Quên phím tắt? Chuột phải → Hướng dẫn sử dụng có đủ hết nha (◠‿◠)",
+    "focus_task": "Nhấn {key_focus_task} để ghi việc quan trọng nhất hôm nay ngay trên đồng hồ (ง •̀_•́)ง",
+    "help_page": "Quên phím tắt? Chuột phải → Trợ giúp → Hướng dẫn sử dụng có đủ hết nha (◠‿◠)",
 }
 
 # Trang "Hướng dẫn" trong Bảng điều khiển + chú thích (i) cạnh các ô cài đặt khó hiểu
@@ -813,42 +813,31 @@ HELP_TEXTS = {
     ],
 
     "keys_title": "Phím tắt",
-    "keys_hint": "Bấm vào đồng hồ một cái rồi nhấn phím. Riêng F8 dùng được ở mọi nơi.",
-    "keys_rows": [
-        ("F2", "Đổi chế độ: Đồng hồ → Tan làm → Đếm ngược → Bấm giờ → Pomodoro"),
-        ("F8", "Bật / tắt xuyên chuột"),
-        ("F9", "Bật / tắt âm thanh tập trung"),
-        ("Space", "Bắt đầu / tạm dừng Đếm ngược, Bấm giờ, Pomodoro"),
-        ("Ctrl + V", "Dán link YouTube để xem trên đồng hồ"),
-        ("M", "Thu nhỏ / phóng to"),
-        ("S", "Che / hiện số tiền lương"),
-        ("T", "Việc quan trọng hôm nay"),
-        ("W", "Dự báo thời tiết"),
-        ("H", "Tự làm mờ khi rời chuột"),
-        ("D", "Màu số giờ theo giờ tan làm"),
-        ("P", "Ẩn / hiện mèo"),
-    ],
+    "keys_hint": "Bấm vào đồng hồ một cái rồi nhấn phím. Riêng {key_click_through} dùng được ở mọi nơi. Muốn đổi phím thì vào trang Phím tắt.",
 
     "faq_title": "Câu hỏi hay gặp",
     "faq": [
         ("Không thấy đồng hồ đâu?",
-         "Mở app thêm lần nữa (từ menu Start hoặc biểu tượng ngoài màn hình), đồng hồ sẽ hiện lại ngay. "
-         "Nếu đồng hồ chỉ mờ đi thì đang bật Tự làm mờ: rê chuột vào là rõ lại, hoặc nhấn H để tắt."),
+         "Bấm vào biểu tượng Floating Clock ở khay hệ thống (cạnh đồng hồ Windows, có thể nằm trong mũi tên ^), "
+         "hoặc mở app thêm lần nữa, đồng hồ sẽ hiện lại ngay. "
+         "Nếu đồng hồ chỉ mờ đi thì đang bật Tự làm mờ: rê chuột vào là rõ lại, hoặc nhấn {key_auto_hide} để tắt."),
         ("Bấm vào đồng hồ không ăn?",
-         "Đang bật Xuyên chuột: nhấn F8 để tắt. Bấm được mà không kéo đi được thì đang Khoá vị trí: "
+         "Đang bật Xuyên chuột: nhấn {key_click_through}, hoặc bấm phải vào biểu tượng ở khay hệ thống để tắt. Bấm được mà không kéo đi được thì đang Khoá vị trí: "
          "chuột phải → Hệ thống → bỏ chọn Khoá vị trí."),
         ("Báo thức hoặc đếm ngược không kêu?",
-         "Chuông chỉ kêu khi app đang chạy. Kiểm tra công tắc \"Âm thanh chuông báo\" ở trang Giao diện & AI "
+         "Chuông chỉ kêu khi app đang chạy. Kiểm tra công tắc \"Âm thanh chuông báo\" ở trang Hệ thống & dữ liệu "
          "và âm lượng loa của máy."),
         ("Giờ tan làm hoặc tiền lương bị sai?",
          "Kiểm tra giờ làm ở trang Giờ làm & tan làm, ngày đi làm / ngày nghỉ trong Lịch đi làm (trang Tiền lương) "
          "và danh sách Ngày lễ. Số tiền chỉ là ước lượng cho vui, không thay cho bảng lương của công ty."),
         ("Chia sẻ màn hình có lộ đồng hồ không?",
          "Bản Pro có \"Tàng hình khi chia sẻ màn hình\": người xem và ảnh chụp màn hình sẽ không thấy đồng hồ. "
-         "Bản thường thì nhấn S để che số tiền trước khi chia sẻ."),
+         "Bản thường thì nhấn {key_hide_salary} để che số tiền trước khi chia sẻ."),
         ("Dữ liệu của tôi lưu ở đâu?",
          "Mọi cài đặt và số liệu nằm trong thư mục %LOCALAPPDATA%\\FloatingClock trên máy bạn, không gửi cho tác giả. "
          "App chỉ lên mạng để lấy thời tiết, câu AI (khi bạn tự nhập key), kiểm tra bản mới và phát YouTube."),
+        ("Menu dài quá, hoặc thiếu mục cần tìm?",
+         "Bật / tắt từng nhóm tính năng ở trang Hệ thống & dữ liệu."),
     ],
 
     "tips_title": "Mẹo của mèo",
@@ -864,7 +853,7 @@ HELP_TEXTS = {
                         "Theo kỳ nhận lương: tính từ ngày nhận lương kỳ trước đến hết ngày trước kỳ lương kế tiếp.",
         "salary_hours": "Dùng để quy ra đơn giá mỗi giờ (lương ngày ÷ số giờ), từ đó tính tiền tăng ca "
                         "và những ngày làm thiếu giờ. Không làm đổi giờ tan làm.",
-        "salary_hidden": "Đồng hồ hiện •••••• thay cho số tiền. Phím tắt: S.",
+        "salary_hidden": "Đồng hồ hiện •••••• thay cho số tiền. Phím tắt: {key_hide_salary}.",
         "bhxh_base": "Thường là mức lương ghi trong hợp đồng để đóng bảo hiểm, có thể thấp hơn lương thực nhận. "
                      "Để 0 thì lấy bằng lương tháng.",
         "bhxh_rate": "Mặc định 10,5% = BHXH 8% + BHYT 1,5% + BHTN 1% (phần người lao động đóng).",
@@ -874,15 +863,30 @@ HELP_TEXTS = {
         "holiday_lunar": "Bật nếu ngày mốc là ngày Âm lịch, app tự đổi ra ngày Dương lịch theo từng năm.",
         "holiday_span": "Nghỉ trước mốc: kỳ nghỉ bắt đầu sớm hơn ngày mốc bao nhiêu ngày. Tổng: cả kỳ nghỉ dài mấy ngày.\n"
                         "Ví dụ Tết: mốc mùng 1 tháng Giêng Âm lịch, nghỉ trước 1 ngày, tổng 5 ngày.",
-        "mini_mode": "Chỉ hiện số giờ, ẩn ngày tháng, tiền lương, câu động viên... Phím tắt: M.",
-        "dynamic_color": "Vào ngày đi làm, số giờ đổi màu dần khi càng gần giờ tan làm. Phím tắt: D.",
+        "mini_mode": "Chỉ hiện số giờ, ẩn ngày tháng, tiền lương, câu động viên... Phím tắt: {key_mini_mode}.",
+        "dynamic_color": "Vào ngày đi làm, số giờ đổi màu dần khi càng gần giờ tan làm. Phím tắt: {key_dynamic_color}.",
         "auto_hide": "Đồng hồ mờ đi khi chuột không ở trên nó, rê chuột vào là rõ lại. "
-                     "Không dùng cùng lúc với Xuyên chuột (F8). Phím tắt: H.",
+                     "Không dùng cùng lúc với Xuyên chuột. Phím tắt: {key_auto_hide}.",
         "hide_with_dialogs": "Mở một bảng mới (như Bảng điều khiển) thì tạm ẩn đồng hồ và bảng đang mở trước đó "
                              "cho đỡ rối; đóng bảng là đồng hồ hiện lại.",
         "ai_key": "Không bắt buộc. Có key thì AI tự viết câu động viên mới, không có thì dùng kho câu có sẵn. "
                   "Key được mã hóa bằng DPAPI của Windows khi lưu trên máy.",
+        "tray_icon": "Biểu tượng nhỏ cạnh đồng hồ Windows: bấm trái để gọi đồng hồ hiện lại, "
+                     "bấm phải để tắt xuyên chuột, mở Bảng điều khiển hoặc thoát.",
+        "windows_notify": "Ngoài chuông và hộp thoại, gửi thêm thông báo của Windows để xem lại trong Trung tâm "
+                          "thông báo. Khi chơi game hoặc trình chiếu toàn màn hình, Windows thường tự tắt tiếng và "
+                          "không bật thông báo lên.",
     },
+}
+
+# Màn hình chào lần đầu mở app
+WELCOME_TEXTS = {
+    "title": "Chào mừng",
+    "header": "Bạn định dùng đồng hồ để làm gì?",
+    "sub": "Tắt bớt phần không cần cho menu gọn. Đổi ý lúc nào cũng được ở Bảng điều khiển → Hệ thống & dữ liệu.",
+    "hint": "Chuột phải vào đồng hồ để mở menu, nhấn {key_next_mode} để đổi chế độ. Không thấy đồng hồ thì bấm vào "
+            "biểu tượng ở khay hệ thống (・ω・)ノ",
+    "start": "Bắt đầu dùng",
 }
 
 

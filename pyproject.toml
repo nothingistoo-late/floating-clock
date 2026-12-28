@@ -1,0 +1,20 @@
+# Cấu hình công cụ kiểm tra mã nguồn. App chỉ dùng thư viện chuẩn nên không khai báo gói phụ thuộc nào.
+# Chạy: ruff check .      (cài: pip install ruff)
+[tool.ruff]
+target-version = "py312"
+line-length = 130
+
+[tool.ruff.lint]
+select = [
+    "F",        # tên chưa định nghĩa, import thừa, biến thừa
+    "E4", "E7", "E9",
+    "W",
+    "B",        # lỗi hay gặp: giá trị mặc định dùng chung, lambda trong vòng lặp...
+]
+ignore = [
+    "E731",     # lambda gán tên cho hàm 1 dòng dùng ngay bên dưới
+    "B905",     # zip() 2 danh sách lệch độ dài là có chủ ý ở vài chỗ
+]
+
+[tool.ruff.lint.per-file-ignores]
+"app/main.py" = ["E402"]        # phải gắn bộ bắt lỗi trước khi import phần còn lại

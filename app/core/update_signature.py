@@ -74,11 +74,11 @@ def parse_and_verify_manifest(raw, public_key_hex=None):
         try:
             raw = bytes(raw).decode("utf-8")
         except UnicodeDecodeError:
-            raise UpdateSignatureError("File manifest không đọc được")
+            raise UpdateSignatureError("File manifest không đọc được") from None
     try:
         data = json.loads(raw)
     except (TypeError, ValueError):
-        raise UpdateSignatureError("File manifest không phải JSON hợp lệ")
+        raise UpdateSignatureError("File manifest không phải JSON hợp lệ") from None
     if not isinstance(data, dict):
         raise UpdateSignatureError("File manifest sai định dạng")
 

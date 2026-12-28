@@ -1,6 +1,7 @@
 """
 Constants and definitions for Top Floating Clock
 """
+from app.messages import MOTIVATIONAL_QUOTES
 
 # Win32 API Constants for Click-through and Extended Styles
 GWL_EXSTYLE = -20
@@ -73,8 +74,6 @@ WEATHER_CODE_MAP = {
     96: ("", "Giông bão kèm mưa đá"),
     99: ("", "Giông bão dữ dội"),
 }
-
-from app.messages import MOTIVATIONAL_QUOTES
 
 # 💬 GENZ MOTIVATION & QUOTES POOL (OFFLINE & CLOUD) - alias to app.messages
 DEFAULT_QUOTES = MOTIVATIONAL_QUOTES

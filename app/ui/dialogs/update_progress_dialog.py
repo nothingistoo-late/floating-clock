@@ -7,6 +7,7 @@ from tkinter import ttk
 
 from app.core.text_utils import strip_emoji
 from app.ui import theme
+from app.ui.dpi import px
 from app.ui.widgets import RoundedButton, ThemedDialog, aa_circle, label
 
 
@@ -25,14 +26,14 @@ class UpdateProgressDialog(ThemedDialog):
 
     def build(self, body):
         label(body, "Đang kiểm tra cập nhật", size=15, weight="bold", kind="display").pack(anchor="w")
-        self.bar = ttk.Progressbar(body, mode="indeterminate", length=370)
+        self.bar = ttk.Progressbar(body, mode="indeterminate", length=px(370))
         self.bar.pack(fill="x", pady=(12, 14))
         self.bar.start(12)
         self._widgets = {}
         for key in ("app", "ytdlp"):
             row = tk.Frame(body, bg=self.p["surface"])
             row.pack(fill="x", pady=3)
-            dot = tk.Canvas(row, width=12, height=12, bg=self.p["surface"], highlightthickness=0, bd=0)
+            dot = tk.Canvas(row, width=px(12), height=px(12), bg=self.p["surface"], highlightthickness=0, bd=0)
             dot.pack(side="left", padx=(0, 10))
             lbl = label(row, "", size=10, color="text2", anchor="w", justify="left", wraplength=340)
             lbl.pack(side="left", fill="x")
@@ -46,7 +47,7 @@ class UpdateProgressDialog(ThemedDialog):
         text, done = self._rows[key]
         dot, lbl = self._widgets[key]
         dot.delete("all")
-        aa_circle(dot, 6, 6, 5, fill=self.p["success"] if done else theme.tint("accent", 0.55))
+        aa_circle(dot, px(6), px(6), px(5), fill=self.p["success"] if done else theme.tint("accent", 0.55))
         lbl.configure(text=text, fg=self.p["text"] if done else self.p["text2"])
 
     # ---------------- Cập nhật trạng thái ----------------

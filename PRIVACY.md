@@ -16,7 +16,7 @@ Lưu trong thư mục `%LOCALAPPDATA%\FloatingClock` trên máy tính của bạ
 | Key Floating Clock Pro (có tên và email người mua) | Mở khóa bản Pro. Key được kiểm tra ngay trên máy, không gửi đi để xác thực |
 | Số liệu "Lương của tôi đi đâu?" (chỉ khi bạn bật, mặc định tắt) | Tên nhóm đã phân loại (vd "Excel", "Facebook", "Đọc báo") và số giây dùng mỗi ngày |
 | Sổ giờ đến / về của "Hồ sơ công sở" (tắt được trong hộp thoại Hồ sơ công sở) | Giờ dùng máy đầu tiên và cuối cùng mỗi ngày (HH:MM), để thống kê đi làm và mở huy hiệu |
-| Nhật ký lỗi | Ghi lỗi của app để sửa lỗi; chỉ nằm trên máy |
+| Nhật ký lỗi | Ghi lỗi của app để sửa lỗi; chỉ nằm trên máy, tự giới hạn dung lượng |
 
 ## 2. Dữ liệu app đọc nhưng không lưu
 
@@ -44,6 +44,15 @@ Tác giả **không thu thập, không bán, không chia sẻ** dữ liệu củ
 công cụ theo dõi của bên thứ ba.
 
 Ảnh thẻ (Heo đất, Hồ sơ công sở, báo cáo) chỉ được chép vào clipboard khi **bạn bấm nút chép** — bạn tự quyết định dán ở đâu.
+
+**Xuất cài đặt:** file chỉ được ghi vào chỗ **bạn chọn** khi bạn bấm "Xuất cài đặt". File có mức lương và lịch đi làm của bạn
+ở dạng đọc được, nên đừng gửi cho người lạ. File **không** có API key AI và key Pro.
+
+**Sao chép thông tin lỗi:** gồm phiên bản app, phiên bản Windows, tỉ lệ màn hình và 50 dòng nhật ký lỗi cuối
+(tên tài khoản Windows trong đường dẫn được che). Nội dung chỉ được chép vào clipboard, app không tự gửi đi.
+
+**Thông báo Windows** (mặc định tắt): nội dung nhắc nhở, gồm cả ghi chú báo thức, hiện ở góc màn hình và nằm lại
+trong Trung tâm thông báo của Windows cho tới khi bạn xóa.
 
 **Mua Floating Clock Pro:** bạn chuyển khoản và gửi email cho tác giả ngoài app. Email chỉ dùng để gửi key cho bạn.
 
@@ -90,7 +99,11 @@ for new versions and update the bundled yt-dlp video tool (GitHub builds only �
 to play. These services see your IP address like any Internet connection. The developer receives no data.
 
 **Sharing:** the developer does not collect, sell or share your data. There are no ads or third-party trackers.
-Cards are copied to the clipboard only when you press the copy button. When you buy Pro, your email is used only
+Cards are copied to the clipboard only when you press the copy button. "Export settings" writes a file only where you
+choose; it contains your salary and work calendar in readable form, but not your AI API key or Pro key. "Copy error info"
+puts the app version, Windows version, display scale and the last 50 error log lines (Windows user name masked) on the
+clipboard; nothing is sent automatically. Windows notifications are off by default; when on, reminder text (including
+alarm notes) also appears in the Windows notification center. When you buy Pro, your email is used only
 to send you the license key.
 
 **Deleting data:** use the "Clear data" buttons in the app, delete the `%LOCALAPPDATA%\FloatingClock` folder,

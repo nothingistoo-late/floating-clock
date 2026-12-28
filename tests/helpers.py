@@ -72,3 +72,16 @@ def make_config(**salary_overrides):
 def departure(now):
     """Giống MainWindow.get_today_departure_info: T7 tan 16:00, còn lại 17:45."""
     return ("16:00:00" if now.weekday() == 5 else "17:45:00"), ""
+
+
+class FakeClock:
+    """Đồng hồ giả thay cho time.monotonic: tự vặn tới bằng advance(), khỏi phải ngủ chờ trong test."""
+
+    def __init__(self, now=1000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds

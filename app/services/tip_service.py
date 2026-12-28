@@ -98,7 +98,7 @@ class TipService:
     def next_tip(self, state):
         """
         Mẹo nên nhắc ngay lúc này (chưa đánh dấu đã xem — hiện được bong bóng thì gọi mark_seen).
-        :param state: ảnh chụp trạng thái đồng hồ (dict, xem FloatingClock._tip_state)
+        :param state: ảnh chụp trạng thái đồng hồ (dict, xem MascotController._tip_context)
         :return: id mẹo hoặc None
         """
         if not self.enabled:

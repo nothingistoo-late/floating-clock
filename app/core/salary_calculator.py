@@ -6,6 +6,7 @@ import calendar
 import math
 from datetime import datetime, timedelta
 from app.core.holidays import find_holiday
+from app.core.logger import log_exception_throttled
 from app.core.work_calendar import (
     STATUS_HOLIDAY,
     STATUS_OFF,
@@ -164,7 +165,7 @@ def clear_ot_session(config, record_minutes=0):
         try:
             add_ot_minutes(config, datetime.strptime(ot_date, "%Y-%m-%d").date(), minutes)
         except Exception:
-            pass
+            log_exception_throttled(source="OvertimeSave")
     sal["ot_start"] = None
     sal["ot_date"] = ""
 
@@ -399,7 +400,7 @@ def calculate_salary_info(now, config, get_today_departure_func):
                 ot_active = True
                 ot_start_display = dt_ot.strftime("%H:%M")
             except Exception:
-                pass
+                log_exception_throttled(source="OvertimeCalc")
 
     # Nút OT: ngày làm → sau giờ tan ca; cuối tuần / ngày lễ → cả ngày (đi làm là tính OT)
     show_ot_button = bool(sal_cfg.get("enabled", False)) and (

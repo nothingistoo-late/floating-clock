@@ -1,20 +1,21 @@
 """
 Control Center — Bảng điều khiển & thiết lập.
 
-Bố cục: thanh điều hướng bên trái (nhóm Công việc / Hẹn giờ / Tiện ích / Giao diện) + trang nội dung
-dạng thẻ, tự cuộn khi dài. Mỗi trang dựng 1 lần rồi giữ lại (chuyển trang không mất chữ đang nhập).
+Bố cục: thanh điều hướng bên trái + trang nội dung dạng thẻ, tự cuộn khi dài. Nhóm tính năng nào người dùng
+đã tắt thì ẩn trang của nhóm đó. Mỗi trang dựng 1 lần rồi giữ lại (chuyển trang không mất chữ đang nhập).
 Đổi giao diện Sáng / Tối: dựng lại toàn bộ, giữ nguyên trang đang xem.
+Trang Phím tắt và Hệ thống & dữ liệu nằm ở shortcuts_page.py, system_page.py.
 """
 import copy
 import time
 import tkinter as tk
 from datetime import datetime
-from tkinter import colorchooser, messagebox, ttk  # noqa: F401 (colorchooser giữ tương thích import cũ)
+from tkinter import messagebox, ttk
 
 from app.constants import APP_VERSION, CITY_COORDINATES, POMO_DURATION_LIMITS
-from app.core.autostart import is_start_with_windows, set_start_with_windows
-from app.core.packaging import is_msix_packaged
+from app.core import features, shortcuts
 from app.core.holidays import next_occurrence
+from app.core.logger import log_exception_throttled
 from app.core.salary_calculator import calculate_salary_info, get_payday_countdown_info
 from app.core.tax_calculator import (
     DEFAULT_DEPENDENT_DEDUCTION,
@@ -27,9 +28,11 @@ from app.core.tax_calculator import (
 )
 from app.core.text_utils import parse_number, strip_emoji
 from app.core.work_calendar import describe_weekdays, fmt_minutes, get_salary_period, get_work_weekdays, summarize_days
-from app.messages import HELP_TEXTS, HOLIDAYS_DATA, STORE_TEXTS
-from app.services.sound_service import sound_mgr
+from app.messages import HELP_TEXTS, HOLIDAYS_DATA
 from app.ui import theme
+from app.ui.dialogs.shortcuts_page import ShortcutsPage
+from app.ui.dialogs.system_page import SystemPage
+from app.ui.dpi import px
 from app.ui.widgets import (
     Dropdown, FormGrid, InfoIcon, NavItem, RoundedButton, ScrollFrame, Segmented, Slider, ThemedDialog, ToggleSwitch,
     entry, format_thousands, label, money_entry, parse_thousands, spinbox,
@@ -37,16 +40,16 @@ from app.ui.widgets import (
 
 INFO = HELP_TEXTS["info"]
 
-# Thứ tự trang cũ (tab index) — giữ để open_control_center(initial_tab=1) vẫn mở đúng trang Tiền lương
-OLD_TAB_KEYS = ["target", "salary", "weather", "sound", "holidays", "timer", "alarm", "stopwatch", "pomodoro", "display"]
-
 NAV = [
     ("Công việc", [("target", "Giờ làm & tan làm"), ("salary", "Tiền lương"), ("holidays", "Ngày lễ & ngày lương")]),
     ("Hẹn giờ", [("timer", "Đếm ngược"), ("alarm", "Báo thức"), ("stopwatch", "Bấm giờ"), ("pomodoro", "Pomodoro")]),
     ("Tiện ích", [("weather", "Thời tiết"), ("sound", "Âm thanh tập trung")]),
-    ("Giao diện", [("display", "Giao diện & AI")]),
+    ("Cài đặt", [("display", "Giao diện & AI"), ("shortcuts", "Phím tắt"), ("system", "Hệ thống & dữ liệu")]),
     ("Trợ giúp", [("help", HELP_TEXTS["page_title"])]),
 ]
+# Trang thuộc nhóm tính năng nào (nhóm bị tắt thì ẩn khỏi thanh điều hướng)
+PAGE_FEATURES = {"salary": "salary", "timer": "focus", "stopwatch": "focus", "pomodoro": "focus", "sound": "focus",
+                 "weather": "weather"}
 
 PAGE_INFO = {
     "target": ("Giờ làm & tan làm", "Đồng hồ tự nhận diện thứ trong tuần và đếm ngược tới giờ tan làm."),
@@ -59,23 +62,26 @@ PAGE_INFO = {
     "weather": ("Thời tiết", "Nhiệt độ và tình trạng thời tiết thời gian thực từ Open-Meteo."),
     "sound": ("Âm thanh tập trung", "Âm thanh tự nhiên phát lặp nhẹ nhàng giúp tập trung khi làm việc."),
     "display": ("Giao diện & AI", "Chế độ sáng tối, các thành phần trên đồng hồ và câu động viên bằng AI."),
+    "shortcuts": ("Phím tắt", "Đổi phím theo ý bạn, app tự báo nếu bị trùng."),
+    "system": ("Hệ thống & dữ liệu", "Chọn tính năng, nhắc nhở, khởi động cùng Windows, chuyển cài đặt sang máy khác."),
     "help": (HELP_TEXTS["page_title"], HELP_TEXTS["page_sub"]),
 }
 
-WIN_W, WIN_H = 900, 720
+DEFAULT_PAGE = "target"
+WIN_W, WIN_H = 930, 800
 
 # Giới hạn ô nhập lương: chặn số vô lý (gõ nhầm cả trăm chữ số → float vô cực, làm hỏng mọi phép tính)
 MAX_MONEY = 1_000_000_000_000      # 1.000 tỷ đ
 MAX_OT_MULTIPLIER = 10
 
 
-class ControlCenterDialog(ThemedDialog):
+class ControlCenterDialog(ShortcutsPage, SystemPage, ThemedDialog):
     PAD_X, PAD_Y = 0, 0
 
-    def __init__(self, master_app, initial_tab=0):
+    def __init__(self, master_app, initial_tab=None):
         super().__init__(master_app, "Bảng điều khiển", width=WIN_W, resizable=True)
         self.app = master_app
-        self.minsize(760, 520)
+        self.minsize(px(760), px(520))
         self.current_page = self._resolve_page(initial_tab)
         self.pages = {}
         self.nav_items = {}
@@ -83,17 +89,35 @@ class ControlCenterDialog(ThemedDialog):
         self.after(2000, self._salary_preview_loop)
 
     # ================= Khung chung =================
-    @staticmethod
-    def _resolve_page(key):
-        if isinstance(key, int):
-            return OLD_TAB_KEYS[key] if 0 <= key < len(OLD_TAB_KEYS) else "target"
-        return key if key in PAGE_INFO else "target"
+    def _resolve_page(self, key):
+        """Trang không có → trang mặc định; trang của tính năng đang tắt (bị ẩn khỏi thanh bên) →
+        trang Hệ thống & dữ liệu, nơi bật lại tính năng đó."""
+        if key not in PAGE_INFO:
+            return DEFAULT_PAGE
+        if key in PAGE_FEATURES and not features.is_on(self.app.config, PAGE_FEATURES[key]):
+            return "system"
+        return key
 
     def _fit(self, center=False):
         if center:
             sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-            h = min(WIN_H, sh - 80)
-            self.geometry(f"{WIN_W}x{h}+{(sw - WIN_W) // 2}+{max(0, (sh - h) // 2 - 20)}")
+            w, h = min(px(WIN_W), sw - px(40)), min(px(WIN_H), sh - px(80))
+            self.geometry(f"{w}x{h}+{(sw - w) // 2}+{max(0, (sh - h) // 2 - px(20))}")
+
+    def close(self):
+        if not self.cancel_key_capture():       # đang chờ nhấn phím mới: Esc chỉ hủy việc đó
+            super().close()
+
+    def rebuild(self):
+        """Dựng lại thanh điều hướng & các trang (vừa bật / tắt nhóm tính năng)."""
+        if self.winfo_exists():
+            self._on_theme_changed()
+
+    def _drop_page(self, key):
+        """Bỏ trang đã dựng để lần mở sau dựng lại theo cài đặt mới."""
+        frame = self.pages.pop(key, None)
+        if frame is not None:
+            frame.destroy()
 
     def get_state(self):
         return self.current_page
@@ -106,10 +130,12 @@ class ControlCenterDialog(ThemedDialog):
         p = self.p
         self.pages = {}
         self.nav_items = {}
+        self._toggle_vars = {}
+        self._capturing = None      # nút phím cũ đã bị hủy cùng trang cũ
         body.configure(bg=p["bg"])
 
         # --- Thanh điều hướng (tự cuộn khi màn hình thấp không đủ chỗ cho mọi mục) ---
-        side_box = tk.Frame(body, bg=p["bg"], width=224)
+        side_box = tk.Frame(body, bg=p["bg"], width=px(224))
         side_box.pack(side="left", fill="y")
         side_box.pack_propagate(False)
         nav_scroll = ScrollFrame(side_box, bg=p["bg"])
@@ -119,10 +145,14 @@ class ControlCenterDialog(ThemedDialog):
         label(side, "Floating Clock", size=14, weight="bold", kind="display", bg=p["bg"]).pack(anchor="w", padx=8)
         label(side, f"Phiên bản {APP_VERSION}", size=9, color="text3", bg=p["bg"]).pack(anchor="w", padx=8, pady=(0, 10))
         for group, items in NAV:
+            items = [(key, name) for key, name in items
+                     if key not in PAGE_FEATURES or features.is_on(self.app.config, PAGE_FEATURES[key])]
+            if not items:
+                continue
             label(side, group.upper(), size=9, weight="bold", color="text3", bg=p["bg"]).pack(anchor="w", padx=8, pady=(12, 4))
             for key, name in items:
                 item = NavItem(side, name, command=lambda k=key: self.select_page(k), bg=p["bg"])
-                item.pack(anchor="w", pady=1)
+                item.pack(anchor="w", fill="x", pady=1)
                 self.nav_items[key] = item
         nav_scroll.bind_wheel()
 
@@ -131,10 +161,12 @@ class ControlCenterDialog(ThemedDialog):
         # --- Vùng nội dung ---
         self.scroll = ScrollFrame(body, bg=p["bg"])
         self.scroll.pack(side="left", fill="both", expand=True)
-        self.select_page(self.current_page or "target")
+        self.select_page(self.current_page)
 
     def select_page(self, key):
         key = self._resolve_page(key)
+        if key != "shortcuts":
+            self.cancel_key_capture()       # kẻo phím gõ vào ô nhập ở trang khác bị lấy làm phím tắt
         self.current_page = key
         for k, item in self.nav_items.items():
             item.set_selected(k == key)
@@ -177,7 +209,7 @@ class ControlCenterDialog(ThemedDialog):
 
     def _info(self, parent, key):
         """Biểu tượng (i) giải thích (chữ ở HELP_TEXTS["info"][key]) — người gọi tự pack / grid."""
-        return InfoIcon(parent, INFO[key], bg=self.p["surface"])
+        return InfoIcon(parent, shortcuts.fill(INFO[key], self.app.config), bg=self.p["surface"])
 
     def _toggle_grid(self, parent, toggles):
         """
@@ -271,13 +303,7 @@ class ControlCenterDialog(ThemedDialog):
             messagebox.showerror("Chưa lưu được", str(e), parent=self)
 
     def _start_today_departure(self):
-        today_dep, today_tag = self.app.get_today_departure_info(datetime.now())
-        self.app.config["target_time_str"] = today_dep
-        self.app.config["target_time_label"] = f"Tan làm ({today_tag})"
-        self.app.config["target_time_active"] = True
-        self.app.config["target_time_is_work"] = True
-        self.app.switch_mode("target_time")
-        self.app.save_config()
+        self.app.activate_today_departure()
 
     def _apply_custom_target(self):
         try:
@@ -425,7 +451,7 @@ class ControlCenterDialog(ThemedDialog):
                 txt += f", tăng ca {fmt_minutes(s['ot_minutes'])}"
             self.lbl_work_calendar.configure(text=txt)
         except Exception:
-            pass
+            log_exception_throttled(source="WorkCalendarLabel")
 
     def _on_work_calendar_changed(self):
         try:
@@ -445,7 +471,7 @@ class ControlCenterDialog(ThemedDialog):
                 self._refresh_salary_preview()
             self.after(2000, self._salary_preview_loop)
         except Exception:
-            pass
+            log_exception_throttled(source="SalaryPreview")
 
     def _refresh_salary_preview(self):
         if "salary" not in self.pages and not hasattr(self, "lbl_sal_preview"):
@@ -526,7 +552,7 @@ class ControlCenterDialog(ThemedDialog):
                 },
             })
             self.app.save_config()
-            self.app.update_extra_info_visibility()
+            self.app.refresh_view()
             self._refresh_salary_preview()
             self._refresh_work_calendar_label()
             messagebox.showinfo("Đã lưu", "Đã lưu thiết lập tiền lương.", parent=self)
@@ -543,9 +569,9 @@ class ControlCenterDialog(ThemedDialog):
         self.tree_milestones.heading("name", text="Dịp lễ / cột mốc", anchor="w")
         self.tree_milestones.heading("days", text="Còn lại")
         self.tree_milestones.heading("date", text="Ngày diễn ra")
-        self.tree_milestones.column("name", width=250, anchor="w")
-        self.tree_milestones.column("days", width=110, anchor="center")
-        self.tree_milestones.column("date", width=170, anchor="center")
+        self.tree_milestones.column("name", width=px(250), anchor="w")
+        self.tree_milestones.column("days", width=px(110), anchor="center")
+        self.tree_milestones.column("date", width=px(170), anchor="center")
         self.tree_milestones.pack(fill="x")
         self.tree_milestones.bind("<<TreeviewSelect>>", self._on_holiday_selected)
         self._editing_holiday_idx = None
@@ -557,7 +583,8 @@ class ControlCenterDialog(ThemedDialog):
         outer = tk.Frame(page, bg=p["surface"], padx=20, pady=16)
         outer.pack(fill="x", pady=(0, 12))
         tk.Label(outer, textvariable=self.hol_card_title, font=theme.font(self, 12, "bold"), bg=p["surface"], fg=p["text"]).pack(anchor="w")
-        form = FormGrid(outer)
+        # Nhãn ở đây ngắn → cột nhãn hẹp lại để hàng "Ngày mốc" / "Kỳ nghỉ" không bị cắt chữ
+        form = FormGrid(outer, label_width=px(100))
         form.pack(fill="x", pady=(10, 0))
 
         self.var_hol_day = tk.StringVar(value="1")
@@ -576,13 +603,17 @@ class ControlCenterDialog(ThemedDialog):
         ToggleSwitch(when, "Âm lịch", self.var_hol_lunar).pack(side="left")
         self._info(when, "holiday_lunar").pack(side="left", padx=(6, 0))
         form.row("Ngày mốc", when)
+        # Tách 2 dòng: gộp chung 1 dòng thì chữ "ngày nghỉ" bị cắt mất ở cửa sổ hẹp / màn hình phóng to
         span = tk.Frame(form, bg=p["surface"])
         label(span, "Nghỉ trước mốc", color="text2", bg=p["surface"]).pack(side="left")
         spinbox(span, 0, 10, width=4, textvariable=self.var_hol_before).pack(side="left", padx=(8, 4))
-        label(span, "ngày   ·   tổng", color="text2", bg=p["surface"]).pack(side="left", padx=(0, 8))
-        spinbox(span, 1, 15, width=4, textvariable=self.var_hol_days).pack(side="left", padx=(0, 4))
-        label(span, "ngày nghỉ", color="text2", bg=p["surface"]).pack(side="left")
+        label(span, "ngày", color="text2", bg=p["surface"]).pack(side="left")
         form.row("Kỳ nghỉ", span, info=INFO["holiday_span"])
+        total = tk.Frame(form, bg=p["surface"])
+        label(total, "Tổng cộng", color="text2", bg=p["surface"]).pack(side="left")
+        spinbox(total, 1, 15, width=4, textvariable=self.var_hol_days).pack(side="left", padx=(8, 4))
+        label(total, "ngày nghỉ", color="text2", bg=p["surface"]).pack(side="left")
+        form.row("", total)
         form.row("", ToggleSwitch(form, "Nghỉ hưởng lương (bỏ chọn nếu chỉ muốn đếm ngược)", self.var_hol_day_off))
         self.lbl_hol_preview = label(form, "", size=9, color="text3", bg=p["surface"], justify="left", anchor="w")
         form.row("", self.lbl_hol_preview)
@@ -598,12 +629,6 @@ class ControlCenterDialog(ThemedDialog):
             var.trace_add("write", lambda *_: self._update_holiday_preview())
         self._update_holiday_preview()
         self._populate_milestones_list()
-
-    def _spin_style(self):
-        p = self.p
-        return dict(width=4, font=theme.font(self, 10), justify="center", bg=p["surface2"], fg=p["text"],
-                    insertbackground=p["text"], buttonbackground=p["surface2"], relief="flat", bd=0,
-                    highlightthickness=1, highlightbackground=p["border"], highlightcolor=p["accent"])
 
     def _populate_milestones_list(self):
         tree = self.tree_milestones
@@ -622,7 +647,7 @@ class ControlCenterDialog(ThemedDialog):
                 if span:
                     events.append((h, span, idx))
             except Exception:
-                pass
+                log_exception_throttled(source="MilestonesList")
         for h, (anchor, start, end), idx in sorted(events, key=lambda x: x[1][1]):
             name = strip_emoji(h.get("name", "Dịp lễ")) or "Dịp lễ"
             if start <= today <= end:
@@ -834,7 +859,7 @@ class ControlCenterDialog(ThemedDialog):
     def _toggle_timer(self):
         if self.app.config.get("mode") != "timer":
             self.app.switch_mode("timer")
-        if self.app.timer_state == "running":
+        if self.app.timer.running:
             self.app.pause_timer()
         else:
             self.app.start_timer()
@@ -845,7 +870,7 @@ class ControlCenterDialog(ThemedDialog):
         self._update_timer_button_state()
 
     def _update_timer_button_state(self):
-        if self.app.timer_state == "running":
+        if self.app.timer.running:
             self.btn_timer_toggle.configure_button(text="Tạm dừng", variant="secondary")
         else:
             self.btn_timer_toggle.configure_button(text="Bắt đầu", variant="primary")
@@ -947,14 +972,11 @@ class ControlCenterDialog(ThemedDialog):
     def _toggle_stopwatch(self):
         if self.app.config.get("mode") != "stopwatch":
             self.app.switch_mode("stopwatch")
-        if self.app.stopwatch_running:
-            self.app.pause_stopwatch()
-        else:
-            self.app.start_stopwatch()
+        self.app.toggle_stopwatch()
         self._update_sw_button_state()
 
     def _sw_lap(self):
-        self.app.lap_stopwatch()
+        self.app.stopwatch.lap()
         self._render_sw_laps()
 
     def _sw_reset(self):
@@ -966,7 +988,7 @@ class ControlCenterDialog(ThemedDialog):
         t = self.sw_lap_text
         t.configure(state="normal")
         t.delete("1.0", "end")
-        laps = self.app.stopwatch_laps
+        laps = self.app.stopwatch.laps
         if not laps:
             t.insert("end", "Chưa có vòng nào. Bấm \"Ghi vòng\" trong lúc bấm giờ để lưu mốc.")
         else:
@@ -976,7 +998,7 @@ class ControlCenterDialog(ThemedDialog):
         t.configure(state="disabled")
 
     def _update_sw_button_state(self):
-        if self.app.stopwatch_running:
+        if self.app.stopwatch.running:
             self.btn_sw_toggle.configure_button(text="Tạm dừng", variant="secondary")
         else:
             self.btn_sw_toggle.configure_button(text="Bắt đầu", variant="primary")
@@ -990,7 +1012,7 @@ class ControlCenterDialog(ThemedDialog):
         self.pomo_spins = {}
         for stage, title in (("work", "Tập trung"), ("break", "Nghỉ ngắn"), ("long_break", "Nghỉ dài")):
             max_min = POMO_DURATION_LIMITS[stage][2]
-            value = self.app.pomo_stage_seconds(stage) // 60
+            value = self.app.pomodoro.stage_seconds(stage) // 60
             self.pomo_spins[stage] = form.row(title, spinbox(form, 1, max_min, width=5, value=value))
         form.pack(fill="x")
         row = self._row(c, (14, 0))
@@ -1005,9 +1027,9 @@ class ControlCenterDialog(ThemedDialog):
                 key, _default, max_min = POMO_DURATION_LIMITS[stage]
                 minutes[key] = max(1, min(max_min, int(spin.get().strip())))
                 spin.set_value(minutes[key])
-            old_stage_sec = self.app.pomo_stage_seconds()
+            old_stage_sec = self.app.pomodoro.stage_seconds()
             self.app.config.update(minutes)
-            self.app.apply_pomodoro_durations(old_stage_sec)
+            self.app.pomodoro.apply_durations(old_stage_sec)
             self.app.save_config()
             if notify:
                 messagebox.showinfo("Đã lưu", "Đã lưu thời lượng Pomodoro.", parent=self)
@@ -1018,7 +1040,6 @@ class ControlCenterDialog(ThemedDialog):
 
     def _start_pomodoro(self):
         if self._apply_pomodoro_settings():
-            self.app.switch_mode("pomodoro")
             self.app.start_pomodoro_work()
 
     # =====================================================================
@@ -1048,8 +1069,8 @@ class ControlCenterDialog(ThemedDialog):
         if sel_city in CITY_COORDINATES:
             w["lat"], w["lon"] = CITY_COORDINATES[sel_city]
         self.app.save_config()
-        self.app.weather_mgr.fetch_weather(callback=lambda txt, d: self.app.update_extra_info_visibility(),
-                                           dispatcher=lambda fn: self.app.root.after(0, fn))
+        self.app.weather_mgr.fetch_weather(callback=lambda txt, d: self.app.refresh_view(),
+                                           dispatcher=self.app.run_on_ui)
         messagebox.showinfo("Đã lưu", "Đã lưu cài đặt thời tiết.", parent=self)
 
     # =====================================================================
@@ -1123,7 +1144,7 @@ class ControlCenterDialog(ThemedDialog):
                         self._set_sound_status(bool(success), msg, error=not success)
                 except Exception:
                     pass
-                self.app.update_extra_info_visibility()
+                self.app.refresh_view()
             self.after(0, _ui)
 
         self.app.focus_sound_mgr.play(self.var_sound_type.get(), callback=_on_status)
@@ -1132,7 +1153,7 @@ class ControlCenterDialog(ThemedDialog):
         if self.app.focus_sound_mgr.is_playing:
             self.app.focus_sound_mgr.stop()
             self._set_sound_status(False, "")
-            self.app.update_extra_info_visibility()
+            self.app.refresh_view()
         else:
             self._start_playing_sound()
 
@@ -1162,31 +1183,7 @@ class ControlCenterDialog(ThemedDialog):
             ("Mở bảng mới thì ẩn đồng hồ / bảng cũ", cfg.get("hide_clock_with_dialogs", True),
              self._toggle_hide_with_dialogs_setting, "hide_with_dialogs"),
         ]
-        self._toggle_vars = {}
         self._toggle_grid(c, toggles)
-
-        c = self._card(page, "Nhắc nhở & hệ thống")
-        store_build = is_msix_packaged()
-        sys_toggles = [
-            ("Nhắc uống nước mỗi 45 phút", cfg.get("water_reminder", {}).get("enabled", True), self._toggle_water_setting, None),
-            ("Âm thanh chuông báo", cfg.get("sound_enabled", True), self._toggle_sound_setting, None),
-        ]
-        if not store_build:
-            # Bản Microsoft Store: khởi động cùng Windows bật trong Cài đặt Windows, cập nhật do Store lo
-            sys_toggles += [
-                ("Khởi động cùng Windows", is_start_with_windows(), self._toggle_autostart_setting, None),
-                ("Tự kiểm tra bản mới khi mở app", cfg.get("check_updates_on_startup", True),
-                 self._toggle_check_update_setting, None),
-            ]
-        self._toggle_grid(c, sys_toggles)
-        row = self._row(c, (12, 0))
-        if store_build:
-            label(row, f"Phiên bản {APP_VERSION}  ·  {STORE_TEXTS['update_note']}", color="text3",
-                  bg=self.p["surface"]).pack(side="left")
-            self._btn(row, STORE_TEXTS["autostart_menu"], self.app.open_startup_settings).pack(side="right")
-        else:
-            label(row, f"Phiên bản {APP_VERSION}", color="text3", bg=self.p["surface"]).pack(side="left")
-            self._btn(row, "Kiểm tra bản mới", lambda: self.app.check_for_updates(interactive=True)).pack(side="right")
 
         task = cfg.get("focus_task", {})
         c = self._card(page, "Việc quan trọng hôm nay", "Giữ đúng 1 mục tiêu hiển thị cạnh đồng hồ để không bị xao nhãng.")
@@ -1222,7 +1219,7 @@ class ControlCenterDialog(ThemedDialog):
         t["text"] = txt
         t["enabled"] = self.var_task_enabled.get() and bool(txt)
         self.app.save_config()
-        self.app.update_extra_info_visibility()
+        self.app.refresh_view()
 
     def _save_ai_config(self, notify=True):
         ai = self.app.config.setdefault("ai_quotes", {})
@@ -1249,37 +1246,27 @@ class ControlCenterDialog(ThemedDialog):
                 self.lbl_ai_status.configure(text=msg[:160], fg=self.p["warn"])
             self.app.current_quote = quote
 
-        self.app.ai_mgr.fetch_ai_quote("afternoon", callback=_on_result, dispatcher=lambda fn: self.app.root.after(0, fn))
+        self.app.ai_mgr.fetch_ai_quote("afternoon", callback=_on_result, dispatcher=self.app.run_on_ui)
 
     # ---- các công tắc (giữ nguyên logic cũ) ----
     def _toggle_mascot_cat_setting(self):
         self.app.config["show_mascot"] = self._var("_toggle_mascot_cat_setting").get()
-        self.app.update_mascot_visibility()
+        self.app.refresh_view()
         self.app.save_config()
 
     def _toggle_mini_mode_setting(self):
         self.app.config["mini_mode"] = self._var("_toggle_mini_mode_setting").get()
-        self.app.apply_mini_mode()
+        self.app.refresh_view()
         self.app.save_config()
 
     def _toggle_dynamic_color_setting(self):
         self.app.config["dynamic_time_color"] = self._var("_toggle_dynamic_color_setting").get()
+        self.app.refresh_view()
         self.app.save_config()
-
-    def _toggle_autostart_setting(self):
-        var = self._var("_toggle_autostart_setting")
-        val = var.get()
-        success = set_start_with_windows(val)
-        actual = is_start_with_windows()  # đồng bộ theo trạng thái thật (path chết / ghi registry lỗi)
-        var.set(actual)
-        if not (success and actual == val):
-            messagebox.showerror("Khởi động cùng Windows",
-                                 "Không cập nhật được. Đường dẫn ứng dụng có thể đã đổi hoặc không ghi được Registry.",
-                                 parent=self)
 
     def _toggle_sys_monitor_setting(self):
         self.app.config["show_sys_monitor"] = self._var("_toggle_sys_monitor_setting").get()
-        self.app.update_extra_info_visibility()
+        self.app.refresh_view()
         self.app.save_config()
 
     def _toggle_hide_with_dialogs_setting(self):
@@ -1289,40 +1276,19 @@ class ControlCenterDialog(ThemedDialog):
         """
         self.app.config["hide_clock_with_dialogs"] = self._var("_toggle_hide_with_dialogs_setting").get()
         self.app.save_config()
-        if hasattr(self.app, "_refresh_dialog_hide"):
-            self.app._refresh_dialog_hide()
+        self.app.dialogs.refresh()
 
     def _toggle_autohide_setting(self):
-        val = self._var("_toggle_autohide_setting").get()
-        self.app.config["auto_hide"] = val
-        # Tự làm mờ và Xuyên chuột loại trừ nhau (tránh xung đột compositing)
-        if val and self.app.config.get("click_through", False):
-            self.app.config["click_through"] = False
-            self.app.apply_click_through(False)
-        self.app.save_config()
-        self.app.root.after(120, lambda v=val: self.app._apply_autohide_after_toggle(v))
+        self.app.window.set_autohide(self._var("_toggle_autohide_setting").get())
 
     def _toggle_quote_setting(self):
         self.app.config["show_quote"] = self._var("_toggle_quote_setting").get()
-        self.app.update_quote_visibility()
-        self.app.save_config()
-
-    def _toggle_water_setting(self):
-        self.app.config.setdefault("water_reminder", {})["enabled"] = self._var("_toggle_water_setting").get()
+        self.app.refresh_view()
         self.app.save_config()
 
     def _toggle_progress_setting(self):
         self.app.config["show_progress"] = self._var("_toggle_progress_setting").get()
-        self.app.save_config()
-
-    def _toggle_sound_setting(self):
-        val = self._var("_toggle_sound_setting").get()
-        self.app.config["sound_enabled"] = val
-        sound_mgr.sound_enabled = val
-        self.app.save_config()
-
-    def _toggle_check_update_setting(self):
-        self.app.config["check_updates_on_startup"] = self._var("_toggle_check_update_setting").get()
+        self.app.refresh_view()
         self.app.save_config()
 
     # =====================================================================
@@ -1333,14 +1299,15 @@ class ControlCenterDialog(ThemedDialog):
         c = self._card(page, HELP_TEXTS["mouse_title"])
         self._help_table(c, HELP_TEXTS["mouse_rows"])
 
-        c = self._card(page, HELP_TEXTS["keys_title"], HELP_TEXTS["keys_hint"])
-        self._help_table(c, HELP_TEXTS["keys_rows"], keycaps=True)
+        c = self._card(page, HELP_TEXTS["keys_title"], shortcuts.fill(HELP_TEXTS["keys_hint"], self.app.config))
+        keys = shortcuts.resolve(self.app.config)
+        self._help_table(c, [(keys[a], shortcuts.LABELS[a]) for a in keys if keys[a]], keycaps=True)
 
         c = self._card(page, HELP_TEXTS["faq_title"])
         for i, (question, answer) in enumerate(HELP_TEXTS["faq"]):
             label(c, question, weight="bold", bg=p["surface"], wraplength=560, justify="left").pack(
                 anchor="w", pady=(14 if i else 0, 2))
-            label(c, answer, color="text2", bg=p["surface"], wraplength=560, justify="left").pack(anchor="w")
+            label(c, shortcuts.fill(answer, self.app.config), color="text2", bg=p["surface"], wraplength=560, justify="left").pack(anchor="w")
 
         c = self._card(page, HELP_TEXTS["tips_title"], HELP_TEXTS["tips_hint"])
         self.var_tips_enabled = tk.BooleanVar(value=self.app.tips.enabled)

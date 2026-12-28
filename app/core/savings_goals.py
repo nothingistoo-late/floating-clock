@@ -18,6 +18,7 @@ import time
 import uuid
 from datetime import date, timedelta
 
+from app.core.logger import log_exception_throttled
 from app.core.salary_calculator import estimate_period_net
 from app.core.work_calendar import (
     finite_number, get_salary_period, get_work_hours, summarize_days,
@@ -154,6 +155,7 @@ def take_home_ratio(period_start, period_end, config):
     try:
         est = estimate_period_net(period_start, period_end, config)
     except Exception:
+        log_exception_throttled(source="TakeHomeRatio")
         return 1.0
     gross = finite_number(est.get("gross", 0), 0.0)
     if gross <= 0:

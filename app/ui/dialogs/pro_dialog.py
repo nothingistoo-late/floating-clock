@@ -14,6 +14,7 @@ from app.core.license import LicenseError
 from app.messages import PRO_TEXTS
 from app.ui import theme
 from app.ui.dialogs.donate_dialog import load_qr_image
+from app.ui.dpi import px
 from app.ui.widgets import RoundedButton, ThemedDialog, format_thousands, header, label
 
 # Bố cục 2 cột (trái: tính năng — phải: mua / nhập key) cho hộp thoại thấp, vừa màn hình laptop
@@ -64,9 +65,9 @@ class ProDialog(ThemedDialog):
 
         cols = tk.Frame(body, bg=self.p["surface"])
         cols.pack(fill="x", pady=(14, 0))
-        left = tk.Frame(cols, bg=self.p["surface"], width=LEFT_W)
+        left = tk.Frame(cols, bg=self.p["surface"], width=px(LEFT_W))
         left.pack(side="left", anchor="n")
-        right = tk.Frame(cols, bg=self.p["surface"], width=RIGHT_W)
+        right = tk.Frame(cols, bg=self.p["surface"], width=px(RIGHT_W))
         right.pack(side="left", anchor="n", padx=(GAP, 0))
         self._build_features(left)
         if self.license.is_pro:
@@ -100,8 +101,8 @@ class ProDialog(ThemedDialog):
         for title, desc in PRO_TEXTS["features"]:
             row = tk.Frame(wrap, bg=self.p["surface"])
             row.pack(fill="x", pady=(0, 8))
-            dot = tk.Canvas(row, width=10, height=10, bg=self.p["surface"], highlightthickness=0, bd=0)
-            dot.create_oval(1, 1, 9, 9, fill=self.p["accent"], outline="")
+            dot = tk.Canvas(row, width=px(10), height=px(10), bg=self.p["surface"], highlightthickness=0, bd=0)
+            dot.create_oval(px(1), px(1), px(9), px(9), fill=self.p["accent"], outline="")
             dot.pack(side="left", anchor="n", pady=(6, 0), padx=(0, 10))
             col = tk.Frame(row, bg=self.p["surface"])
             col.pack(side="left", fill="x", expand=True)
@@ -189,10 +190,7 @@ class ProDialog(ThemedDialog):
         self._key_text = None
         self._build_all()
         self.refit()
-        try:
-            self.app.show_mascot_speech_bubble(PRO_TEXTS["activated_toast"])
-        except Exception:
-            pass
+        self.app.mascot.say(PRO_TEXTS["activated_toast"])
 
     def _deactivate(self):
         if not messagebox.askyesno(PRO_TEXTS["title"], PRO_TEXTS["deactivate_confirm"], parent=self):

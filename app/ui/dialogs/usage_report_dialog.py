@@ -12,9 +12,11 @@ from tkinter import messagebox
 from app.core.app_usage import (
     CAT_CHAT, CAT_FUN, CAT_NEWS, CAT_SHOP, CAT_WORK, fmt_duration, fmt_money, money_for, period_range, top_slack,
 )
+from app.core.logger import log_exception_throttled
 from app.core.screen_privacy import copy_widget_to_clipboard
 from app.messages import USAGE_TEXTS
 from app.ui import theme
+from app.ui.dpi import px
 from app.ui.widgets import RoundedButton, Segmented, ThemedDialog, ToggleSwitch, Tooltip, header, label
 
 WRAP = 420
@@ -79,7 +81,7 @@ class UsageReportDialog(ThemedDialog):
     def _salary_minute_rate(self):
         if not self.app.config.get("salary", {}).get("enabled", False):
             return None
-        rate = (getattr(self.app, "_cached_salary_info", None) or {}).get("minute_rate")
+        rate = self.app.view.salary.get("minute_rate")
         return rate if rate and rate > 0 else None
 
     def _update_status(self):
@@ -154,11 +156,12 @@ class UsageReportDialog(ThemedDialog):
             else:
                 name_lbl = label(grid, name if self.is_pro else MASK, size=10, weight="bold", bg=bg)
             name_lbl.grid(row=r, column=0, sticky="w", pady=3)
-            bar = tk.Canvas(grid, width=BAR_W, height=10, bg=bg, highlightthickness=0, bd=0)
+            bar_w, bar_top, bar_bottom = px(BAR_W), px(2), px(8)
+            bar = tk.Canvas(grid, width=bar_w, height=px(10), bg=bg, highlightthickness=0, bd=0)
             bar.grid(row=r, column=1, padx=(8, 10))
-            bar.create_rectangle(0, 2, BAR_W, 8, fill=p["border"], outline="")
-            fill_w = max(3, int(BAR_W * sec / top_sec))
-            bar.create_rectangle(0, 2, fill_w, 8, fill=p[CAT_COLORS.get(cat, "text3")], outline="")
+            bar.create_rectangle(0, bar_top, bar_w, bar_bottom, fill=p["border"], outline="")
+            fill_w = max(px(3), int(bar_w * sec / top_sec))
+            bar.create_rectangle(0, bar_top, fill_w, bar_bottom, fill=p[CAT_COLORS.get(cat, "text3")], outline="")
             value = fmt_duration(sec)
             if rate:
                 value += f"   {fmt_money(money_for(sec, rate))}"
@@ -207,7 +210,7 @@ class UsageReportDialog(ThemedDialog):
             try:
                 apply(win)
             except Exception:
-                pass
+                log_exception_throttled(source="TooltipPrivacy")
 
     def _render_locked(self, card, text):
         bg = self.p["surface2"]
@@ -222,7 +225,6 @@ class UsageReportDialog(ThemedDialog):
             self._copy_btn.set_enabled(ready)
 
     def _render_lock_bar(self, card):
-        bg = self.p["surface2"]
         row = tk.Frame(card, bg=theme.tint("accent", 0.12, on="surface2"), padx=10, pady=8)
         row.pack(fill="x", pady=(10, 0))
         lb_bg = row.cget("bg")

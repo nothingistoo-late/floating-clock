@@ -15,6 +15,7 @@ Dialog Chi tiết ngày (mở bằng chuột phải vào 1 ngày trong Lịch đ
 import tkinter as tk
 from tkinter import messagebox
 
+from app.core.logger import log_exception_throttled
 from app.core.work_calendar import (
     STATUS_HOLIDAY,
     STATUS_OFF,
@@ -404,5 +405,5 @@ class WorkDayDialog(ThemedDialog):
             try:
                 self.on_save()
             except Exception:
-                pass
+                log_exception_throttled(source="WorkDaySaved")
         self.destroy()

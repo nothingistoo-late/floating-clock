@@ -32,9 +32,10 @@ class WeatherForecastDialog(ThemedDialog):
         panel.pack(fill="x")
         self.lbl_temp = label(panel, "--°C", size=30, weight="bold", kind="display", bg=self.p["surface2"])
         self.lbl_temp.pack(anchor="w")
-        self.lbl_desc = label(panel, "Đang tải dữ liệu thời tiết...", size=12, color="text", bg=self.p["surface2"])
+        self.lbl_desc = label(panel, "Đang tải dữ liệu thời tiết...", size=12, color="text", bg=self.p["surface2"],
+                              wraplength=360, justify="left")
         self.lbl_desc.pack(anchor="w", pady=(2, 0))
-        self.lbl_wind = label(panel, "", size=10, color="text2", bg=self.p["surface2"])
+        self.lbl_wind = label(panel, "", size=10, color="text2", bg=self.p["surface2"], wraplength=360, justify="left")
         self.lbl_wind.pack(anchor="w", pady=(6, 0))
         self._render()
 
@@ -72,7 +73,24 @@ class WeatherForecastDialog(ThemedDialog):
             if data:
                 self._data = dict(data)
                 self._render()
-            if hasattr(self.app, "update_extra_info_visibility"):
-                self.app.update_extra_info_visibility()
+            self.app.refresh_view()
 
-        self.app.weather_mgr.fetch_weather(callback=_on_fetched, dispatcher=lambda fn: self.after(0, fn))
+        def _on_error(reason):
+            try:
+                if not self.winfo_exists():
+                    return
+            except Exception:
+                return
+            if reason == "disabled":
+                msg = "Thời tiết đang tắt — bật lại ở Bảng điều khiển → Thời tiết nha"
+            else:
+                msg = "Chưa tải được thời tiết, kiểm tra mạng rồi bấm Cập nhật (｡•́︿•̀｡)"
+            if self._data:
+                self._render()          # vẫn giữ số liệu lần trước, chỉ báo thêm ở dòng dưới
+                self.lbl_wind.configure(text=f"{self.lbl_wind.cget('text')}\n{msg}")
+            else:
+                self.lbl_desc.configure(text=msg)
+            self.refit()                # câu báo dài xuống dòng → giãn cửa sổ, không che nút Đóng
+
+        self.app.weather_mgr.fetch_weather(callback=_on_fetched, dispatcher=lambda fn: self.after(0, fn),
+                                           on_error=_on_error)

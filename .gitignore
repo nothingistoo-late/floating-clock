@@ -36,6 +36,8 @@ usage_stats.json.tmp
 # Sổ giờ đến / về của Hồ sơ công sở
 work_journal.json
 work_journal.json.tmp
+# Nhật ký lỗi khi chạy từ mã nguồn
+floating_clock_error.log*
 # Khóa bí mật / danh sách key Pro (mặc định nằm ngoài repo — chặn thêm cho chắc)
 private_key.txt
 sales.csv

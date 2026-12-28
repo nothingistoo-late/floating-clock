@@ -16,6 +16,7 @@ from app.core.work_calendar import fmt_minutes
 from app.core.work_profile import BADGES, collect_stats, period_bounds, unlocked_badges
 from app.messages import PROFILE_TEXTS
 from app.ui import theme
+from app.ui.dpi import px
 from app.ui.widgets import RoundedButton, Segmented, ThemedDialog, ToggleSwitch, header, label
 
 WRAP = 440
@@ -95,7 +96,7 @@ class ProfileDialog(ThemedDialog):
         today = date.today()
         start, end = period_bounds(kind, today, self.app.journal.journal)
         stats = collect_stats(start, end, self.app.config, self.app.journal.journal, self.app.usage.store,
-                              today_earned(getattr(self.app, "_cached_salary_info", None)), today)
+                              today_earned(self.app.view.salary), today)
 
         title = PROFILE_TEXTS["card_title"].format(period=PROFILE_TEXTS["period_names"][kind])
         label(card, title, size=9, weight="bold", color="accent", bg=bg).pack(anchor="w")
@@ -165,7 +166,7 @@ class ProfileDialog(ThemedDialog):
         off_bg = theme.tint("text3", 0.08, on="surface2")
         for i, (bid, name, how) in enumerate(BADGES):
             got = bid in have
-            tile = tk.Frame(wall, bg=on_bg if got else off_bg, width=BADGE_W, height=26, cursor="hand2")
+            tile = tk.Frame(wall, bg=on_bg if got else off_bg, width=px(BADGE_W), height=px(26), cursor="hand2")
             tile.grid(row=i // BADGE_COLS, column=i % BADGE_COLS, padx=(0 if i % BADGE_COLS == 0 else 8, 0), pady=2)
             tile.pack_propagate(False)
             # Chưa mở: vẫn hiện tên (mờ) cho biết còn gì để săn — bấm vào xem cách mở

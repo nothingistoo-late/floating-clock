@@ -5,6 +5,7 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox
 
+from app.core.logger import log_exception_throttled
 from app.core.salary_calculator import calculate_salary_info, clear_ot_session, set_ot_start
 from app.core.work_calendar import fmt_minutes
 from app.ui.widgets import RoundedButton, Segmented, ThemedDialog, ToggleSwitch, entry, label
@@ -52,8 +53,19 @@ class SalaryStatsDialog(ThemedDialog):
         self.lbl_sub = label(body, "", size=10, color="text2")
         self.lbl_sub.pack(anchor="w", pady=(2, 0))
 
+        # Nội dung chính và màn "chưa bật lương" thay nhau hiện trong cùng 1 khung (giữ đúng thứ tự với footer)
+        stack = tk.Frame(body, bg=p["surface"])
+        stack.pack(fill="x")
+        main = tk.Frame(stack, bg=p["surface"])
+        self._main = main
+        self._empty = tk.Frame(stack, bg=p["surface"])
+        label(self._empty, "Chưa có số liệu vì đang tắt đếm lương. Nhập mức lương và bật đếm lương là thấy ngay nha.",
+              size=10, color="text2", wraplength=460, justify="left").pack(anchor="w", pady=(16, 0))
+        RoundedButton(self._empty, "Mở cài đặt lương", command=self._open_salary_settings, variant="primary",
+                      height=36).pack(anchor="w", pady=(12, 0))
+
         # --- 2 ô số tiền lớn ---
-        tiles = tk.Frame(body, bg=p["surface"])
+        tiles = tk.Frame(main, bg=p["surface"])
         tiles.pack(fill="x", pady=(16, 0))
         tiles.grid_columnconfigure(0, weight=1, uniform="t")
         tiles.grid_columnconfigure(1, weight=1, uniform="t")
@@ -70,7 +82,7 @@ class SalaryStatsDialog(ThemedDialog):
             self.tile[key] = (cap, big, small)
 
         # --- Chi tiết ---
-        det = tk.Frame(body, bg=p["surface"])
+        det = tk.Frame(main, bg=p["surface"])
         det.pack(fill="x", pady=(14, 0))
         det.grid_columnconfigure(1, weight=1)
         self.detail = {}
@@ -83,7 +95,7 @@ class SalaryStatsDialog(ThemedDialog):
                 tk.Frame(det, bg=p["border"], height=1).grid(row=r, column=0, columnspan=2, sticky="sew")
 
         # --- Thiết lập hiển thị ---
-        opts = tk.Frame(body, bg=p["surface"])
+        opts = tk.Frame(main, bg=p["surface"])
         opts.pack(fill="x", pady=(16, 0))
         rate = float(self.app.config.get("salary", {}).get("bhxh_rate_pct", 10.5))
         toggles = tk.Frame(opts, bg=p["surface"])
@@ -97,7 +109,7 @@ class SalaryStatsDialog(ThemedDialog):
         label(opts, "Đồng hồ hiện", size=10, color="text2").pack(side="right", padx=(0, 8))
 
         # --- Tăng ca ---
-        ot = tk.Frame(body, bg=p["surface"])
+        ot = tk.Frame(main, bg=p["surface"])
         ot.pack(fill="x", pady=(14, 0))
         label(ot, "Tăng ca hôm nay từ", size=10, color="text2").pack(side="left")
         self.ent_ot = entry(ot, width=7, size=11, justify="center", numeric=True)
@@ -128,7 +140,7 @@ class SalaryStatsDialog(ThemedDialog):
                 self.refresh()
                 self._poll_id = self.after(1000, self._schedule_poll)
         except Exception:
-            pass
+            log_exception_throttled(source="SalaryStatsPoll")
 
     def _on_close(self):
         if self._poll_id:
@@ -144,8 +156,7 @@ class SalaryStatsDialog(ThemedDialog):
     def _notify_app(self):
         self.app.save_config()
         self.refresh()
-        if hasattr(self.app, "update_extra_info_visibility"):
-            self.app.update_extra_info_visibility()
+        self.app.refresh_view()
 
     def _on_toggle_bhxh(self):
         self.app.config.setdefault("salary", {})["deduct_bhxh"] = self.var_deduct_bhxh.get()
@@ -169,7 +180,9 @@ class SalaryStatsDialog(ThemedDialog):
         info = calculate_salary_info(now, self.app.config, self.app.get_today_departure_info)
         if not info:
             self.lbl_sub.configure(text="Bật đếm lương trong Bảng điều khiển để xem thống kê (´・ω・`)")
+            self._show_content(self._empty)
             return
+        self._show_content(self._main)
         p = self.p
         sal = self.app.config.get("salary", {})
         if self.var_deduct_bhxh.get() != bool(sal.get("deduct_bhxh", True)):
@@ -272,6 +285,19 @@ class SalaryStatsDialog(ThemedDialog):
             if suggest:
                 self.ent_ot.insert(0, suggest)
 
+    def _show_content(self, frame):
+        """Hiện nội dung chính hoặc màn trống (chỉ đổi khi khác, vì refresh chạy mỗi giây)."""
+        if frame.winfo_manager():
+            return
+        other = self._empty if frame is self._main else self._main
+        other.pack_forget()
+        frame.pack(fill="x")
+        self.refit()
+
+    def _open_salary_settings(self):
+        self._on_close()
+        self.app.open_control_center("salary")
+
     def _apply_ot(self):
         raw = self.ent_ot.get().strip()
         try:
@@ -286,6 +312,7 @@ class SalaryStatsDialog(ThemedDialog):
             info = calculate_salary_info(datetime.now(), self.app.config, self.app.get_today_departure_info)
             minutes = info.get("ot_minutes", 0)
         except Exception:
+            log_exception_throttled(source="OvertimeStop")
             minutes = 0
         clear_ot_session(self.app.config, minutes)
         self.ent_ot.delete(0, "end")

@@ -18,6 +18,7 @@ import time
 import urllib.parse
 
 from app.config import APP_DIR, BUNDLE_DIR
+from app.core.logger import log_exception_throttled
 from app.core.win32_utils import assign_process_to_kill_job
 from app.services.ytdlp_updater import YtDlpUpdater
 
@@ -253,7 +254,7 @@ class YouTubePlayer:
         try:
             assign_process_to_kill_job(int(self.proc._handle))
         except Exception:
-            pass
+            log_exception_throttled(source="MpvJob")
         threading.Thread(target=self._drain_output, args=(self.proc,), daemon=True, name="FC_MpvLog").start()
         self.current = url_info
         self.paused = bool(start_paused)

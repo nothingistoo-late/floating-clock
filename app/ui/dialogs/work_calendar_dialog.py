@@ -11,6 +11,7 @@ Dialog Lịch đi làm — tick sẵn các ngày đi làm theo lịch cố đị
 import tkinter as tk
 from datetime import date, timedelta
 
+from app.core.logger import log_exception_throttled
 from app.core.work_calendar import (
     STATUS_HOLIDAY,
     STATUS_WORK,
@@ -35,9 +36,11 @@ from app.core.salary_calculator import estimate_period_net
 from app.ui import theme
 from app.ui.payslip_export import export_payslip
 from app.ui.dialogs.work_day_dialog import WorkDayDialog
-from app.ui.widgets import RoundedButton, aa_circle, rounded_rect
+from app.ui.dpi import px
+from app.ui.widgets import RoundedButton, aa_circle, drop_body, fit_window, rounded_rect
 
-CONTENT_W = 560      # bề rộng vùng nội dung (px)
+# Kích thước theo màn hình 100% (lúc vẽ thì nhân tỉ lệ qua px)
+CONTENT_W = 560      # bề rộng vùng nội dung
 PAD_X, PAD_Y = 24, 20
 CELL_H, CELL_GAP = 46, 6
 HEADER_H = 24
@@ -73,8 +76,7 @@ class WorkCalendarDialog(tk.Toplevel):
     # ================= Dựng giao diện =================
     def _build(self):
         p = theme.palette()
-        if self.body is not None:
-            self.body.destroy()
+        drop_body(self, self.body)
         self.configure(bg=p["surface"])
         self.body = body = tk.Frame(self, bg=p["surface"], padx=PAD_X, pady=PAD_Y)
         body.pack(fill="both", expand=True)
@@ -94,7 +96,7 @@ class WorkCalendarDialog(tk.Toplevel):
 
         # --- Lịch cố định hằng tuần ---
         tk.Label(body, text="Đi làm cố định hằng tuần", font=f(9, "bold"), bg=p["surface"], fg=p["text3"]).pack(anchor="w", pady=(16, 6))
-        self.chips = tk.Canvas(body, width=CONTENT_W, height=32, bg=p["surface"], highlightthickness=0, bd=0)
+        self.chips = tk.Canvas(body, width=px(CONTENT_W), height=px(32), bg=p["surface"], highlightthickness=0, bd=0)
         self.chips.pack(anchor="w")
 
         # --- Điều hướng kỳ ---
@@ -108,11 +110,11 @@ class WorkCalendarDialog(tk.Toplevel):
         RoundedButton(nav, "›", command=lambda: self._shift(1), variant="ghost", bg=p["surface"], width=36, height=32, font_size=14).pack(side="right")
 
         # --- Lưới ngày ---
-        self.grid = tk.Canvas(body, width=CONTENT_W, height=200, bg=p["surface"], highlightthickness=0, bd=0)
+        self.grid = tk.Canvas(body, width=px(CONTENT_W), height=px(200), bg=p["surface"], highlightthickness=0, bd=0)
         self.grid.pack(anchor="w")
 
         # --- Ô thống kê ---
-        self.tiles = tk.Canvas(body, width=CONTENT_W, height=64, bg=p["surface"], highlightthickness=0, bd=0)
+        self.tiles = tk.Canvas(body, width=px(CONTENT_W), height=px(64), bg=p["surface"], highlightthickness=0, bd=0)
         self.tiles.pack(anchor="w", pady=(14, 0))
 
         # --- Ước tính + nút ---
@@ -134,10 +136,7 @@ class WorkCalendarDialog(tk.Toplevel):
         self._render()
 
     def _place_center(self):
-        self.update_idletasks()
-        w, h = self.winfo_reqwidth(), self.winfo_reqheight()
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        self.geometry(f"{w}x{h}+{(sw - w) // 2}+{max(0, (sh - h) // 2)}")
+        fit_window(self, self.body, center=True)
 
     # ================= Vẽ phần động =================
     def _render(self):
@@ -161,14 +160,14 @@ class WorkCalendarDialog(tk.Toplevel):
         c.delete("all")
         weekdays = get_work_weekdays(self.app.config)
         for i, lbl in enumerate(WEEKDAY_LABELS):
-            x = i * 48
+            x = i * px(48)
             on = i in weekdays
             tag = f"chip{i}"
-            rounded_rect(c, x + 1, 1, x + 41, 31, 15,
+            rounded_rect(c, x + 1, 1, x + px(41), px(31), px(15),
                          fill=theme.tint("accent", 0.14) if on else p["surface2"],
                          outline=p["accent"] if on else p["border"], tags=(tag,))
             chip_font = theme.font(self, 9, "bold" if on else "normal")
-            c.create_text(x + 21, 16 - theme.text_dy(self, chip_font), text=lbl, font=chip_font,
+            c.create_text(x + px(21), px(16) - theme.text_dy(self, chip_font), text=lbl, font=chip_font,
                           fill=p["accent"] if on else p["text3"], tags=(tag,))
             c.tag_bind(tag, "<Button-1>", lambda e, d=i: self._toggle_weekday(d))
             c.tag_bind(tag, "<Enter>", lambda e: c.configure(cursor="hand2"))
@@ -186,11 +185,12 @@ class WorkCalendarDialog(tk.Toplevel):
         first = start - timedelta(days=start.weekday())
         last = end + timedelta(days=6 - end.weekday())
         rows = ((last - first).days + 1) // 7
-        cw = (CONTENT_W - 6 * CELL_GAP) / 7
-        c.configure(height=HEADER_H + rows * (CELL_H + CELL_GAP) - CELL_GAP)
+        cell_h, gap, header_h = px(CELL_H), px(CELL_GAP), px(HEADER_H)
+        cw = (px(CONTENT_W) - 6 * gap) / 7
+        c.configure(height=header_h + rows * (cell_h + gap) - gap)
 
         for i, lbl in enumerate(WEEKDAY_LABELS):
-            c.create_text(i * (cw + CELL_GAP) + cw / 2, HEADER_H / 2 - 2, text=lbl,
+            c.create_text(i * (cw + gap) + cw / 2, header_h / 2 - px(2), text=lbl,
                           font=theme.font(self, 9, "bold"), fill=p["text3"])
 
         f_num = theme.font(self, 10)
@@ -202,8 +202,8 @@ class WorkCalendarDialog(tk.Toplevel):
         while d <= last:
             col = d.weekday()
             row = (d - first).days // 7
-            x = col * (cw + CELL_GAP)
-            y = HEADER_H + row * (CELL_H + CELL_GAP)
+            x = col * (cw + gap)
+            y = header_h + row * (cell_h + gap)
             in_period = start <= d <= end
             planned = col in weekdays
             status = get_day_status(d, cfg, weekdays) if in_period else None
@@ -225,7 +225,7 @@ class WorkCalendarDialog(tk.Toplevel):
                 elif ot_m:
                     tag_txt, tag_fg = f"+{ot_txt}", p["warn"]          # có tăng ca
                 else:
-                    dot = True
+                    dot = d != today      # ô hôm nay đã có chữ ở chỗ đó
             elif status == STATUS_WORK:
                 mult = get_ot_multiplier(d, cfg, weekdays)[0]
                 fill, fg, tag_txt = theme.tint("extra", 0.16), p["extra"], f"{ot_txt} ×{mult:g}"
@@ -237,9 +237,9 @@ class WorkCalendarDialog(tk.Toplevel):
             is_today = d == today
             clickable = in_period and status != STATUS_HOLIDAY
             tag = f"d{d.isoformat()}"
-            rounded_rect(c, x, y, x + cw, y + CELL_H, theme.RADIUS_M, fill=fill,
-                         outline=p["accent"] if is_today else fill, width=2 if is_today else 1, tags=(tag,))
-            c.create_text(x + 10, y + 14, text=str(d.day), anchor="w",
+            rounded_rect(c, x, y, x + cw, y + cell_h, px(theme.RADIUS_M), fill=fill,
+                         outline=p["accent"] if is_today else fill, width=px(2 if is_today else 1), tags=(tag,))
+            c.create_text(x + px(10), y + px(14), text=str(d.day), anchor="w",
                           font=f_num_b if is_today else f_num, fill=fg, tags=(tag,))
             pen = penalties.get(d.isoformat()) if in_period else None
             bon = bonuses.get(d.isoformat()) if in_period else None
@@ -247,17 +247,17 @@ class WorkCalendarDialog(tk.Toplevel):
                 # Thưởng / bị trừ ngày này (bù trừ nhau): góc trên phải, xanh = được cộng, đỏ = bị trừ
                 money = (bon["amount"] if bon else 0) - (pen["amount"] if pen else 0)
                 txt = "±0" if money == 0 else f"{'+' if money > 0 else '−'}{fmt_short_money(money)}"
-                c.create_text(x + cw - 8, y + 14, text=txt, anchor="e", font=f_tag,
+                c.create_text(x + cw - px(8), y + px(14), text=txt, anchor="e", font=f_tag,
                               fill=p["success"] if money > 0 else p["danger"] if money < 0 else p["text3"], tags=(tag,))
             if is_today and not tag_txt:
                 # Ô hẹp: "hôm nay" nằm góc dưới trái, không đè lên số ngày; ngày có nhãn (nghỉ...) chỉ cần viền
-                c.create_text(x + 10, y + CELL_H - 12, text="hôm nay", anchor="w", font=theme.font(self, 9, "bold"),
+                c.create_text(x + px(10), y + cell_h - px(12), text="hôm nay", anchor="w", font=theme.font(self, 9, "bold"),
                               fill=p["accent"], tags=(tag,))
             if tag_txt:
-                c.create_text(x + cw - 8, y + CELL_H - 12, text=tag_txt, anchor="e", font=f_tag,
+                c.create_text(x + cw - px(8), y + cell_h - px(12), text=tag_txt, anchor="e", font=f_tag,
                               fill=tag_fg or fg, tags=(tag,))
             elif dot:
-                aa_circle(c, x + cw - 12, y + CELL_H - 12, 3.5, fill=p["success"], under=fill, tags=(tag,))
+                aa_circle(c, x + cw - px(12), y + cell_h - px(12), px(7) / 2, fill=p["success"], under=fill, tags=(tag,))
 
             if clickable:
                 c.tag_bind(tag, "<Button-1>", lambda e, day=d: self._on_day_click(day))
@@ -282,16 +282,16 @@ class WorkCalendarDialog(tk.Toplevel):
         tiles = [
             ("Ngày công", f"{est['work_days']:.4g}/{s['standard']}", p["text"]),
             ("Nghỉ", str(s["off"]), p["danger"] if s["off"] else p["text3"]),
-            ("Tăng ca / làm thêm", ot_total, p["warn"] if s["ot_minutes"] else p["text3"]),
+            ("Tăng ca", ot_total, p["warn"] if s["ot_minutes"] else p["text3"]),
             ("Lễ", str(s["holiday"]), p["warn"] if s["holiday"] else p["text3"]),
         ]
-        gap = 10
-        tw = (CONTENT_W - 3 * gap) / 4
+        gap = px(10)
+        tw = (px(CONTENT_W) - 3 * gap) / 4
         for i, (k, v, col) in enumerate(tiles):
             x = i * (tw + gap)
-            rounded_rect(c, x + 1, 1, x + tw - 1, 63, theme.RADIUS_L - 4, fill=p["surface2"], outline=p["border"])
-            c.create_text(x + 14, 19, text=k, anchor="w", font=theme.font(self, 9), fill=p["text2"])
-            c.create_text(x + 14, 42, text=v, anchor="w", font=theme.font(self, 15, "bold", "display"), fill=col)
+            rounded_rect(c, x + 1, 1, x + tw - 1, px(63), px(theme.RADIUS_L - 4), fill=p["surface2"], outline=p["border"])
+            c.create_text(x + px(14), px(19), text=k, anchor="w", font=theme.font(self, 9), fill=p["text2"])
+            c.create_text(x + px(14), px(42), text=v, anchor="w", font=theme.font(self, 15, "bold", "display"), fill=col)
 
         if s["standard"] <= 0:
             self.lbl_estimate.configure(text="—")
@@ -336,7 +336,7 @@ class WorkCalendarDialog(tk.Toplevel):
             try:
                 self.on_change()
             except Exception:
-                pass
+                log_exception_throttled(source="WorkCalendarChanged")
 
     def _toggle_weekday(self, wd):
         days = set(get_work_weekdays(self.app.config))
@@ -364,7 +364,7 @@ class WorkCalendarDialog(tk.Toplevel):
     def _export_payslip(self):
         """Xuất phiếu lương của kỳ đang xem → file HTML (mở trình duyệt để In / Lưu PDF)."""
         export_payslip(self.app.config, self, self.period)
-        self.after(50, self.app.ensure_window_visible)
+        self.after(50, self.app.window.ensure_visible)
 
     def _reset_period(self):
         start, end, _ = self.period
@@ -384,8 +384,7 @@ class WorkCalendarDialog(tk.Toplevel):
 
     def _place_keep_position(self):
         """Số hàng lưới đổi theo kỳ (5 hoặc 6) → co giãn chiều cao, giữ nguyên vị trí cửa sổ."""
-        self.update_idletasks()
-        self.geometry(f"{self.winfo_reqwidth()}x{self.winfo_reqheight()}")
+        fit_window(self, self.body)
 
     # ================= Sáng / tối =================
     def _on_theme_changed(self):

@@ -55,8 +55,7 @@ class OvertimeStartDialog(ThemedDialog):
         try:
             set_ot_start(self.app.config, raw, datetime.now())
             self.app.save_config()
-            if hasattr(self.app, "update_extra_info_visibility"):
-                self.app.update_extra_info_visibility()
+            self.app.refresh_view()
             self.destroy()
         except Exception as e:
             messagebox.showerror("Lỗi", str(e), parent=self)

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from app.core import ed25519
+from app.core.logger import log_exception_throttled
 
 KEY_PREFIX = "FC1-"
 PLAN_PRO = "pro"
@@ -75,14 +76,14 @@ def parse_key(text, public_key=None):
         data = _b64url_decode(data_part)
         sig = _b64url_decode(sig_part)
     except (ValueError, TypeError):
-        raise LicenseError("Key bị thiếu hoặc sai ký tự — fen chép lại nguyên dòng key trong email thử nha (；￣Д￣)")
+        raise LicenseError("Key bị thiếu hoặc sai ký tự — fen chép lại nguyên dòng key trong email thử nha (；￣Д￣)") from None
     pub = public_key if public_key is not None else bytes.fromhex(PUBLIC_KEY_HEX)
     if not ed25519.verify(pub, data, sig):
         raise LicenseError("Key không hợp lệ — có thể bị chép thiếu hoặc không phải key thật (；￣Д￣)")
     try:
         payload = json.loads(data.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
-        raise LicenseError("Key không hợp lệ (；￣Д￣)")
+        raise LicenseError("Key không hợp lệ (；￣Д￣)") from None
     if not isinstance(payload, dict) or payload.get("p") != PLAN_PRO:
         raise LicenseError("Key này không dành cho bản Pro (・_・;)")
     return LicenseInfo(
@@ -125,7 +126,7 @@ class LicenseManager:
             try:
                 cb()
             except Exception:
-                pass
+                log_exception_throttled(source="LicenseNotify")
 
     def activate(self, text):
         info = parse_key(text, self._public_key)
@@ -146,4 +147,4 @@ class LicenseManager:
             try:
                 self._save()
             except Exception:
-                pass
+                log_exception_throttled(source="LicenseSave")

@@ -41,7 +41,7 @@ def ytdlp_pin():
     rel = fetch_json("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
     tag = rel["tag_name"]
     sums = fetch(f"https://github.com/yt-dlp/yt-dlp/releases/download/{tag}/SHA2-256SUMS").decode()
-    line = next((l for l in sums.splitlines() if l.strip().endswith(" yt-dlp.exe")), None)
+    line = next((row for row in sums.splitlines() if row.strip().endswith(" yt-dlp.exe")), None)
     if not line:
         raise SystemExit("Không thấy yt-dlp.exe trong SHA2-256SUMS")
     sha = line.split()[0].lower()
@@ -85,7 +85,7 @@ def main():
         if not pattern.search(text):
             raise SystemExit(f"Không thấy dòng {key} trong workflow")
         old = pattern.search(text).group(0)
-        text = pattern.sub(lambda m: f'{m.group(1)}"{value}"', text)
+        text = pattern.sub(lambda m, v=value: f'{m.group(1)}"{v}"', text)
         new = f'  {key}: "{value}"'
         print(("  = " if old == new else "  ~ ") + new.strip())
     if dry_run:

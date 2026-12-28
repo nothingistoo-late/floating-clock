@@ -25,6 +25,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from app.constants import APP_VERSION, GITHUB_REPO
+from app.core.logger import log_exception_throttled
 from app.core.net_utils import create_secure_ssl_context
 from app.core.packaging import is_msix_packaged
 from app.core.update_signature import (
@@ -144,6 +145,7 @@ class UpdateInstaller:
                 self.cleanup()
                 _call(on_done, {"ok": False, "cancelled": True, "error": "Đã hủy"})
             except Exception as e:  # noqa: BLE001 — mọi lỗi đều báo lại cho người dùng, không cài
+                log_exception_throttled(source="UpdateInstall")
                 self.cleanup()
                 _call(on_done, {"ok": False, "cancelled": False, "error": str(e) or e.__class__.__name__})
 

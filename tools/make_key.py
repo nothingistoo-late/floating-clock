@@ -51,7 +51,7 @@ def _read_seed(path):
         with open(path, encoding="utf-8") as f:
             seed = bytes.fromhex(f.read().strip())
     except FileNotFoundError:
-        raise SystemExit(f"Chưa có khóa bí mật ở {path} — chạy: python tools/make_key.py genkey")
+        raise SystemExit(f"Chưa có khóa bí mật ở {path} — chạy: python tools/make_key.py genkey") from None
     if len(seed) != 32:
         raise SystemExit(f"File khóa bí mật {path} bị hỏng (phải là 64 ký tự hex)")
     return seed
@@ -103,7 +103,7 @@ def cmd_check(args):
     try:
         info = parse_key(args.license_key)
     except LicenseError as e:
-        raise SystemExit(f"KHÔNG hợp lệ: {e}")
+        raise SystemExit(f"KHÔNG hợp lệ: {e}") from None
     print(f"Hợp lệ  ·  {info.name} <{info.email}>  ·  gói {info.plan}  ·  ngày {info.issued}")
 
 

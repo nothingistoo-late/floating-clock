@@ -12,6 +12,7 @@ YouTube Hover Overlay — popup video nằm đè lên đồng hồ.
 import time
 import tkinter as tk
 
+from app.core.logger import log_exception_throttled
 from app.core.win32_utils import (
     get_monitor_work_area,
     get_virtual_screen_rect,
@@ -22,6 +23,7 @@ from app.core.win32_utils import (
     raise_topmost_noactivate,
 )
 from app.services.youtube_player import SPEED_PRESETS, YouTubePlayer, parse_youtube_url
+from app.ui.dpi import px, unpx
 from app.ui.youtube_controls import YouTubeControlBar
 
 MENU_STYLE = dict(tearoff=0, bg="#151a24", fg="#f1f5f9", activebackground="#2563eb",
@@ -55,7 +57,7 @@ LOOP_LABELS = [
     ("all", "Lặp lại cả danh sách"),
 ]
 
-# Kích thước chọn nhanh (bề rộng px, cao tự theo 16:9)
+# Kích thước chọn nhanh (bề rộng theo màn hình 100%, cao tự theo 16:9)
 SIZE_PRESETS = [
     ("Nhỏ", 360),
     ("Vừa", 480),
@@ -135,6 +137,7 @@ class YouTubeOverlay:
                 quality=self.cfg.get("quality", "720"), speed=self.cfg.get("speed", 1.0),
             )
         except Exception as e:
+            log_exception_throttled(source="YouTubePlay")
             self._teardown_window()
             return False, f"Không mở được trình phát: {e}"
 
@@ -377,7 +380,7 @@ class YouTubeOverlay:
             self._cancel_tick()
             self.player.stop()
         except Exception:
-            pass
+            log_exception_throttled(source="YouTubeShutdown")
 
     # ---------------- Cửa sổ popup ----------------
     def _ensure_window(self):
@@ -398,7 +401,7 @@ class YouTubeOverlay:
         win.attributes("-topmost", True)
         win.configure(bg="#000000")
 
-        bar = tk.Frame(win, bg="#11141c", height=self.BAR_H, cursor="fleur")
+        bar = tk.Frame(win, bg="#11141c", height=px(self.BAR_H), cursor="fleur")
         bar.pack(fill="x", side="top")
         bar.pack_propagate(False)
 
@@ -411,7 +414,7 @@ class YouTubeOverlay:
         btn_style = dict(font=("Segoe UI", 9, "bold"), bg="#11141c", fg="#CBD5E1",
                          activebackground="#334155", activeforeground="#FFFFFF",
                          relief="flat", bd=0, padx=8, cursor="hand2")
-        tk.Button(bar, text="✕", command=self.app.stop_youtube, **btn_style).pack(side="right")
+        tk.Button(bar, text="✕", command=self.stop, **btn_style).pack(side="right")
         hint_label = tk.Label(
             bar, text="lăn chuột: đổi cỡ • rời chuột: tạm dừng", font=("Segoe UI", 7),
             bg="#11141c", fg="#64748B", cursor="fleur"
@@ -450,9 +453,9 @@ class YouTubeOverlay:
         hide_from_taskbar(win)
         # Pro "Tàng hình khi chia sẻ màn hình" đang bật → popup video cũng tàng hình theo
         try:
-            self.app.apply_capture_privacy(win)
+            self.app.window.apply_capture_privacy(win)
         except Exception:
-            pass
+            log_exception_throttled(source="YouTubeCapturePrivacy")
         self._park_offscreen()
 
     def _teardown_window(self):
@@ -474,7 +477,7 @@ class YouTubeOverlay:
         self._set_clock_hidden(False)
         # Bug Tk overrideredirect trên Windows: hủy Toplevel con có thể làm mất đồng hồ → kéo lại
         try:
-            self.app.root.after(50, self.app.ensure_window_visible)
+            self.app.root.after(50, self.app.window.ensure_visible)
         except Exception:
             pass
 
@@ -497,7 +500,7 @@ class YouTubeOverlay:
             prefix = "Đã xem hết" + (f" ({count} video)" if count > 1 else "") + "  ·  "
         text = f"{prefix}{title}"
         # Cắt theo bề rộng khung (chừa chỗ cho dòng gợi ý + nút ✕)
-        max_chars = max(14, int((self._rect[2] or 480) / 7.5) - 34)
+        max_chars = max(14, int((unpx(self._rect[2]) or 480) / 7.5) - 34)
         return text if len(text) <= max_chars else text[: max_chars - 1] + "…"
 
     def _update_title(self):
@@ -517,8 +520,8 @@ class YouTubeOverlay:
         except Exception:
             base_w = 480
         left, top, right, bottom = get_monitor_work_area(cx + cw // 2, cy + ch // 2)
-        vw = max(MIN_WIDTH, min(base_w, right - left, MAX_WIDTH))
-        chrome_h = self.BAR_H + self.CTRL_H   # thanh tiêu đề + thanh điều khiển
+        vw = max(px(MIN_WIDTH), min(px(base_w), right - left, px(MAX_WIDTH)))
+        chrome_h = px(self.BAR_H) + px(self.CTRL_H)   # thanh tiêu đề + thanh điều khiển
         vh = int(vw * 9 / 16) + chrome_h
         if vh > bottom - top:
             vh = bottom - top
@@ -543,6 +546,10 @@ class YouTubeOverlay:
         # Chỉ hiện 1 thứ: video lên thì đồng hồ tàng hình
         self._set_clock_hidden(True)
 
+    def hide_if_shown(self):
+        if self.shown:
+            self._hide()
+
     def _hide(self):
         self.player.pause()
         self._transition_ts = time.time()
@@ -557,30 +564,30 @@ class YouTubeOverlay:
         if self.win is None:
             return
         vx, vy, _vw, _vh = get_virtual_screen_rect()
-        _, _, w, h = self._rect if self._rect[2] > 0 else (0, 0, 480, 296)
+        _, _, w, h = self._rect if self._rect[2] > 0 else (0, 0, px(480), px(296))
         move_window_noactivate(self.win, vx - w - 4000, vy, w, h, topmost=True)
 
     def _set_clock_hidden(self, hidden):
-        fn_name = "hide_clock_for_video" if hidden else "restore_clock_after_video"
-        fn = getattr(self.app, fn_name, None)
-        if fn:
-            try:
-                fn()
-            except Exception:
-                pass
+        try:
+            if hidden:
+                self.app.window.hide_for_video()
+            else:
+                self.app.window.restore_after_video()
+        except tk.TclError:
+            pass     # app đang đóng
 
     # ---------------- Kéo thả thanh tiêu đề ----------------
     def _on_bar_press(self, event):
-        self.app.start_drag(event)
+        self.app.window.start_drag(event)
         return "break"
 
     def _on_bar_drag(self, event):
-        self.app.do_drag(event)
+        self.app.window.do_drag(event)
         self._follow_clock()
         return "break"
 
     def _on_bar_release(self, event):
-        self.app.stop_drag(event)
+        self.app.window.stop_drag(event)
         self._follow_clock()
         return "break"
 
@@ -593,15 +600,19 @@ class YouTubeOverlay:
         self._reposition_if_shown()
 
     # ---------------- Resize ----------------
+    def _shown_width(self):
+        """Bề rộng đang hiện, theo màn hình 100% (cùng đơn vị với cfg["width"])."""
+        return unpx(self._rect[2]) if self._rect[2] > 0 else int(self.cfg.get("width", 480))
+
     def _on_grip_press(self, event):
-        self._resize_start = (event.x_root, self._rect[2] if self._rect[2] > 0 else int(self.cfg.get("width", 480)))
+        self._resize_start = (event.x_root, self._shown_width())
         return "break"
 
     def _on_grip_drag(self, event):
         if not self._resize_start:
             return "break"
         start_x, start_w = self._resize_start
-        new_w = max(MIN_WIDTH, min(MAX_WIDTH, start_w + (event.x_root - start_x)))
+        new_w = max(MIN_WIDTH, min(MAX_WIDTH, start_w + unpx(event.x_root - start_x)))
         self.cfg["width"] = int(new_w)
         self._reposition_if_shown()
         return "break"
@@ -615,8 +626,7 @@ class YouTubeOverlay:
     def _on_bar_wheel(self, event):
         """Lăn lên → to ra, lăn xuống → nhỏ lại (mỗi nấc 40px)."""
         step = 40 if event.delta > 0 else -40
-        cur = self._rect[2] if self._rect[2] > 0 else int(self.cfg.get("width", 480))
-        self.set_width(cur + step)
+        self.set_width(self._shown_width() + step)
         return "break"
 
     # ---------------- Vòng lặp hover ----------------
@@ -636,13 +646,13 @@ class YouTubeOverlay:
         self._tick_id = None
 
     @staticmethod
-    def _point_in(rect, px, py):
+    def _point_in(rect, mouse_x, mouse_y):
         x, y, w, h = rect
-        return w > 0 and h > 0 and x <= px < x + w and y <= py < y + h
+        return w > 0 and h > 0 and x <= mouse_x < x + w and y <= mouse_y < y + h
 
     def _tick(self):
         self._tick_id = None
-        if getattr(self.app, "_is_closing", False):
+        if self.app.closing:
             return
 
         if not self.player.is_running():
@@ -651,14 +661,14 @@ class YouTubeOverlay:
 
         now = time.time()
         try:
-            px, py = self.app.root.winfo_pointerxy()
+            mouse_x, mouse_y = self.app.root.winfo_pointerxy()
         except Exception:
-            px, py = -99999, -99999
-        over_clock = self.app._pointer_over_clock()
+            mouse_x, mouse_y = -99999, -99999
+        over_clock = self.app.window.pointer_over_clock()
         self._update_title()
         # Menu ⚙ / tốc độ của popup đang mở (có hạn 60s phòng sự kiện đóng menu bị lỡ)
         own_menu = self._menu_open_since is not None and now - self._menu_open_since < 60
-        menu_open = bool(getattr(self.app, "_is_menu_open", False)) or own_menu
+        menu_open = self.app.window.menu_is_open() or own_menu
 
         if self.shown:
             st = self.player.status or {}
@@ -666,13 +676,13 @@ class YouTubeOverlay:
                 try:
                     self.controls.refresh(st, self.is_playlist())
                 except Exception:
-                    pass
+                    log_exception_throttled(source="YouTubeControls")
             # Ghi nhận người dùng tự dừng / phát (click vào video) — bỏ qua lúc vừa hiện/ẩn vì trạng thái còn cũ
             if now - self._transition_ts > 1.5 and "paused" in st and not st.get("eof"):
                 self._user_paused = bool(st.get("paused"))
 
             keep = (
-                self._point_in(self._rect, px, py)
+                self._point_in(self._rect, mouse_x, mouse_y)
                 or over_clock
                 or menu_open
                 or is_left_mouse_down()   # đang kéo thanh tua / kéo cửa sổ → đừng ẩn giữa chừng
@@ -683,7 +693,7 @@ class YouTubeOverlay:
                 self._away_since = now
             elif now - self._away_since >= self.LEAVE_HIDE_DELAY:
                 self._hide()
-            # Đồng hồ tự ép topmost định kỳ (ensure_window_visible) → giữ popup luôn nằm trên
+            # Đồng hồ tự ép topmost định kỳ (WindowController.ensure_visible) → giữ popup luôn nằm trên
             if self.shown and now - self._last_raise >= 1.0:
                 self._last_raise = now
                 raise_topmost_noactivate(self.win)
@@ -693,10 +703,12 @@ class YouTubeOverlay:
                 self.cfg.get("hover_enabled", True)
                 and not self.app.config.get("click_through", False)  # xuyên chuột: popup sẽ chặn click
                 and not menu_open
-                and not getattr(self.app, "drag_moved", False)
+                and not self.app.window.drag_moved
             )
             if can_show and over_clock:
                 if self._hover_since is None or is_any_mouse_button_down():
+                    if self._hover_since is None:
+                        self.app.wake()      # đồng hồ đang chạy nhịp chậm → dậy ngay để nháy viền
                     # Bắt đầu đếm, hoặc đếm lại từ đầu khi đang bấm chuột vào đồng hồ
                     # (click / double-click / kéo / chuột phải) → thao tác đồng hồ không bị video bật lên
                     self._hover_since = now
@@ -716,7 +728,7 @@ class YouTubeOverlay:
         self._teardown_window()
         if early:
             detail = f"\n\nChi tiết:\n{err}" if err else ""
-            self.app._safe_messagebox(
+            self.app.dialogs.message(
                 "showerror",
                 "Không phát được video",
                 "Video không phát được (link riêng tư / bị chặn vùng / mất mạng, "

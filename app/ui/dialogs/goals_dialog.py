@@ -20,6 +20,7 @@ from app.core.savings_goals import (
 from app.core.screen_privacy import copy_widget_to_clipboard
 from app.messages import GOALS_TEXTS
 from app.ui import theme
+from app.ui.dpi import px
 from app.ui.widgets import (
     RoundedButton, ThemedDialog, ToggleSwitch, entry, header, label, money_entry, parse_thousands, spinbox,
 )
@@ -136,7 +137,7 @@ class GoalsDialog(ThemedDialog):
         for i, g in enumerate(goals):
             # Mục tiêu đang chạy vượt giới hạn (vd: gỡ key Pro) → vẫn giữ nhưng tạm không tính
             locked = not g["done"] and g["id"] not in running
-            prog = self.app.goal_progress_of(g, now)
+            prog = self.app.background.progress_of(g, now)
             pct = 100 if g["done"] else int(prog["fraction"] * 100)
             row = tk.Frame(card, bg=bg)
             row.pack(fill="x", pady=(8 if i else 6, 0))
@@ -152,13 +153,13 @@ class GoalsDialog(ThemedDialog):
             label(top, f"{pct}%", size=11, weight="bold", bg=bg,
                   color="success" if g["done"] else "accent").pack(side="right", padx=(0, 8))
 
-            bar = tk.Canvas(row, height=BAR_H, width=WRAP - 36, bg=bg, highlightthickness=0, bd=0)
+            w, bar_h = px(WRAP - 36), px(BAR_H)
+            bar = tk.Canvas(row, height=bar_h, width=w, bg=bg, highlightthickness=0, bd=0)
             bar.pack(fill="x", pady=(3, 0))
-            w = WRAP - 36
-            r = BAR_H // 2
-            bar.create_line(r, r, w - r, r, width=BAR_H, capstyle="round", fill=p["border"])
+            r = bar_h // 2
+            bar.create_line(r, r, w - r, r, width=bar_h, capstyle="round", fill=p["border"])
             if pct > 0:
-                bar.create_line(r, r, max(r + 0.5, r + (w - 2 * r) * pct / 100.0), r, width=BAR_H, capstyle="round",
+                bar.create_line(r, r, max(r + 0.5, r + (w - 2 * r) * pct / 100.0), r, width=bar_h, capstyle="round",
                                 fill=p["success" if g["done"] else "accent"])
 
             amount = g["price"] if g["done"] else prog["amount"]
@@ -370,7 +371,7 @@ class GoalsDialog(ThemedDialog):
             self._show_error(err)
             return
         # Lương hôm nay đã chạy trước lúc đặt mục tiêu thì không tính vào heo
-        offset = self.app.goal_progress.today_take_home(date.today(), getattr(self.app, "_cached_salary_info", None))
+        offset = self.app.background.goal_progress.today_take_home(date.today(), self.app.view.salary)
         try:
             goals.append(new_goal(name, price, pct, saved, offset=offset))
         except ValueError as e:
@@ -386,7 +387,7 @@ class GoalsDialog(ThemedDialog):
         if g is None:
             return
         self._editing = gid
-        self._edit_prefill = int(round(self.app.goal_progress_of(g)["amount"]))
+        self._edit_prefill = int(round(self.app.background.progress_of(g)["amount"]))
         self._form_open = False
         self._after_change()
         if self._name_in is not None:
@@ -416,9 +417,9 @@ class GoalsDialog(ThemedDialog):
             in_heo = None   # không sửa ô này → giữ đúng số đang chạy tới lúc bấm Lưu
         extra = self._money_or(self._extra_in, 0)
         now = datetime.now()
-        info = getattr(self.app, "_cached_salary_info", None)
-        current = self.app.goal_progress_of(g, now)["amount"]
-        offset = self.app.goal_progress.today_take_home(now.date(), info)
+        info = self.app.view.salary
+        current = self.app.background.progress_of(g, now)["amount"]
+        offset = self.app.background.goal_progress.today_take_home(now.date(), info)
         try:
             new = update_goal(g, name, price, pct, current, in_heo, extra, now.date(), offset)
         except ValueError as e:
@@ -436,7 +437,7 @@ class GoalsDialog(ThemedDialog):
         self._after_change()
 
     def _after_change(self):
-        self.app.goal_progress.invalidate()
+        self.app.background.goal_progress.invalidate()
         self._render_list()
         self._render_form()
         self._update_total()
@@ -455,7 +456,7 @@ class GoalsDialog(ThemedDialog):
 
     def _open_salary(self):
         self.close()
-        self.app.open_control_center(initial_tab=1)
+        self.app.open_control_center("salary")
 
     def _copy_card(self):
         if not self.is_pro:

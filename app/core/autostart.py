@@ -12,6 +12,7 @@ import re
 import sys
 import winreg
 from app.config import APP_DIR
+from app.core.logger import log_exception_throttled
 from app.core.packaging import is_msix_packaged
 
 REG_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -207,7 +208,7 @@ def repair_autostart_if_needed():
             _remove_startup_shortcuts()
             return True
     except Exception:
-        pass
+        log_exception_throttled(source="AutostartRepair")
     return False
 
 
@@ -233,4 +234,5 @@ def set_start_with_windows(enable=True):
         _remove_startup_shortcuts()
         return ok_reg or _read_run_value() is None
     except Exception:
+        log_exception_throttled(source="Autostart")
         return False

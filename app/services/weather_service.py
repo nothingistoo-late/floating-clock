@@ -18,13 +18,23 @@ class WeatherManager:
         self.current_data = {}
         self.is_fetching = False
 
-    def fetch_weather(self, callback=None, dispatcher=None):
+    def fetch_weather(self, callback=None, dispatcher=None, on_error=None):
         """
         Tải thời tiết bất đồng bộ.
         dispatcher: hàm dispatch (thường là root.after(0, ...)) để callback chạy an toàn trên Tkinter main thread.
+        on_error(reason): gọi khi không tải được — reason là "disabled" (đang tắt thời tiết) hoặc "network"
+        (mất mạng / máy chủ lỗi), để giao diện báo cho người dùng thay vì "Đang tải..." mãi.
         """
+        def _fail(reason):
+            if on_error:
+                if dispatcher:
+                    dispatcher(lambda: on_error(reason))
+                else:
+                    on_error(reason)
+
         w_cfg = self.config.get("weather", {})
         if not w_cfg.get("enabled", True):
+            _fail("disabled")
             return
 
         city = w_cfg.get("city_name", "Hà Nội")
@@ -63,7 +73,7 @@ class WeatherManager:
                         else:
                             callback(txt, self.current_data)
             except Exception:
-                pass
+                _fail("network")
             finally:
                 self.is_fetching = False
 

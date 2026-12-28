@@ -4,8 +4,10 @@ Chấm tròn nhịp đập + tiêu đề lớn, nút Tắt chuông nổi bật; 
 """
 import tkinter as tk
 
+from app.core.logger import log_exception_throttled
 from app.services.sound_service import sound_mgr
 from app.ui import theme
+from app.ui.dpi import px
 from app.ui.widgets import RoundedButton, ThemedDialog, aa_circle, label
 
 
@@ -29,7 +31,7 @@ class AlertNotificationDialog(ThemedDialog):
     def build(self, body):
         head = tk.Frame(body, bg=self.p["surface"])
         head.pack(fill="x")
-        self.dot = tk.Canvas(head, width=22, height=22, bg=self.p["surface"], highlightthickness=0, bd=0)
+        self.dot = tk.Canvas(head, width=px(22), height=px(22), bg=self.p["surface"], highlightthickness=0, bd=0)
         self.dot.pack(side="left", padx=(0, 12))
         label(head, self.title_text, size=16, weight="bold", kind="display", wraplength=330, justify="left").pack(side="left", anchor="w")
 
@@ -49,10 +51,10 @@ class AlertNotificationDialog(ThemedDialog):
         try:
             p = self.p
             self.dot.delete("all")
-            r_out = 10 if self._pulse % 2 == 0 else 8
+            mid, r_out = px(11), px(10 if self._pulse % 2 == 0 else 8)
             halo = theme.tint("warn", 0.35)
-            aa_circle(self.dot, 11, 11, r_out, fill=halo)
-            aa_circle(self.dot, 11, 11, 5, fill=p["warn"], under=halo)
+            aa_circle(self.dot, mid, mid, r_out, fill=halo)
+            aa_circle(self.dot, mid, mid, px(5), fill=p["warn"], under=halo)
         except Exception:
             pass
 
@@ -80,7 +82,7 @@ class AlertNotificationDialog(ThemedDialog):
             try:
                 callback()
             except Exception:
-                pass
+                log_exception_throttled(source="AlertCallback")
         try:
             self.destroy()
         except Exception:

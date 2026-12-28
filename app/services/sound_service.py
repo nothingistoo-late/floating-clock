@@ -5,13 +5,16 @@ Uses direct Native WinMM MCI Engine inside FloatingClock process.
 import ctypes
 import math
 import os
+import queue
 import random
 import struct
 import threading
 import time
 import wave
 import winsound
-from app.config import APP_DIR
+
+from app.config import APP_DIR, BUNDLE_DIR
+from app.core.logger import log_exception_throttled
 
 
 class SoundManager:
@@ -109,10 +112,6 @@ class SoundManager:
             except Exception:
                 pass
         threading.Thread(target=_worker, daemon=True).start()
-
-
-import queue
-from app.config import APP_DIR, BUNDLE_DIR
 
 
 class FocusSoundManager:
@@ -236,7 +235,7 @@ class FocusSoundManager:
                 lp1, lp2 = 0.0, 0.0
 
                 if sound_type == "rain":
-                    for i in range(num_samples):
+                    for _ in range(num_samples):
                         white = random.uniform(-1.0, 1.0)
                         lp1 = (lp1 * 0.96) + (white * 0.04)
                         lp2 = (lp2 * 0.92) + (lp1 * 0.08)
@@ -284,6 +283,7 @@ class FocusSoundManager:
                 wf.writeframes(raw_data)
             return target_file
         except Exception:
+            log_exception_throttled(source="SynthWav")
             return None
 
     def _audio_worker_loop(self):
@@ -370,7 +370,7 @@ class FocusSoundManager:
                         self._apply_volume()
 
             except Exception:
-                pass
+                log_exception_throttled(source="FocusSound")
             finally:
                 self._cmd_queue.task_done()
 
@@ -394,6 +394,9 @@ class FocusSoundManager:
         self.status_message = "Đã dừng"
         self._cmd_queue.put(("stop", None, callback))
 
+    def playing_title(self):
+        return self.current_title or self.SOUND_TYPES.get(self.current_sound, {}).get("name", "Âm thanh tập trung")
+
     def set_volume(self, vol):
         """Thiết lập âm lượng (0 - 100)"""
         try:
@@ -401,7 +404,7 @@ class FocusSoundManager:
             self.config.setdefault("focus_sound", {})["volume"] = self.volume
             self._cmd_queue.put(("volume", self.volume, None))
         except Exception:
-            pass
+            log_exception_throttled(source="FocusSoundVolume")
 
     def toggle(self, sound_type=None, callback=None):
         """Bật / Tắt âm thanh tập trung"""
